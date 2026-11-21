@@ -1,352 +1,209 @@
 ﻿# Code Generation
 
-Compile LLVM IR to native object files and executables.
+Turning a module into machine code takes four steps:
 
-## Overview
+1. Initialize the LLVM target backends.
+2. Look up a `Target` and create a `TargetMachine`.
+3. Set the module's target triple and data layout from that machine.
+4. Optionally optimize, then emit an object file or assembly.
 
-Code generation involves three main steps:
+## Complete example
 
-1. Initialize target backends
-2. Create a TargetMachine for your target platform
-3. Emit IR to object file or in-memory buffer
+```js
+import llvm from '@designliquido/llvm-bindings';
 
-## Initialization
-
-Initialize target information before creating TargetMachine:
-
-`js
-import llvm from 'llvm-bindings';
-
-// Initialize all targets
-llvm.InitializeAllTargetInfos();
-llvm.InitializeAllTargets();
-llvm.InitializeAllTargetMCs();
-llvm.InitializeAllAsmPrinters();
-
-// Or initialize only native target
+// 1. Initialize the backend for the machine we're running on
 llvm.InitializeNativeTarget();
 llvm.InitializeNativeTargetAsmPrinter();
-`
 
-## Target Registry
+// Some IR: i32 add(i32, i32)
+const context = new llvm.LLVMContext();
+const mod = new llvm.Module('example', context);
+const builder = new llvm.IRBuilder(context);
+const i32 = builder.getInt32Ty();
+const add = llvm.Function.Create(
+    llvm.FunctionType.get(i32, [i32, i32], false),
+    llvm.Function.LinkageTypes.ExternalLinkage,
+    'add',
+    mod
+);
+builder.SetInsertPoint(llvm.BasicBlock.Create(context, 'entry', add));
+builder.CreateRet(builder.CreateAdd(add.getArg(0), add.getArg(1)));
 
-Look up compilation targets:
-
-`js
-const target = llvm.TargetRegistry.lookupTarget('x86_64');
+// 2. Target and target machine
+const triple = llvm.config.LLVM_DEFAULT_TARGET_TRIPLE;
+const target = llvm.TargetRegistry.lookupTarget(triple);
 if (!target) {
-    console.error('Target not found');
-    process.exit(1);
+    throw new Error(`No target for ${triple}`);
+}
+const machine = target.createTargetMachine(triple, 'generic', '', llvm.Reloc.PIC_);
+
+// 3. Make the module match the machine
+mod.setTargetTriple(triple);
+mod.setDataLayout(machine.createDataLayout());
+
+if (llvm.verifyModule(mod)) {
+    throw new Error('Module verification failed');
 }
 
-console.log(target.getName());           // 'x86-64'
-console.log(target.getShortDescription()); // description
-`
+// 4. Optimize and emit
+new llvm.ModulePassManager(llvm.OptimizationLevel.O2).run(mod);
 
-**Common Target Triples:**
+machine.emitToFile(mod, 'add.o', llvm.CodeGenFileType.Object);
+const asm = machine.emitToBuffer(mod, llvm.CodeGenFileType.Assembly).toString();
+console.log(asm);
+```
 
-- x86_64-unknown-linux-gnu - Linux x86-64
-- x86_64-apple-darwin - macOS x86-64
-- arch64-apple-darwin - macOS ARM64
-- arch64-unknown-linux-gnu - Linux ARM64
-- x86_64-pc-windows-msvc - Windows x86-64
-- wasm32-unknown-unknown - WebAssembly
+Link `add.o` with a C program or with a `main` you generate, for example `clang main.c add.o -o program`.
 
-## TargetMachine
+## Initializing targets
 
-Represents a compilation target.
+```js
+// Only the host machine (the usual case)
+llvm.InitializeNativeTarget();
+llvm.InitializeNativeTargetAsmPrinter();
+llvm.InitializeNativeTargetAsmParser();       // only needed to parse inline assembly
 
-**Creation:**
-
-`js
-const target = llvm.TargetRegistry.lookupTarget('x86_64');
-
-// Minimal configuration
-const machine = target.createTargetMachine(
-    'x86_64-unknown-linux-gnu',
-    'generic',
-    ''
-);
-
-// With relocation model
-const machine = target.createTargetMachine(
-    'x86_64-unknown-linux-gnu',
-    'generic',
-    '',
-    llvm.Reloc.PIC_,
-);
-
-// Full configuration
-const machine = target.createTargetMachine(
-    'x86_64-unknown-linux-gnu',  // Target triple
-    'generic',                    // CPU
-    '',                           // Features
-    llvm.Reloc.PIC_,             // Relocation model
-    llvm.CodeModel.Small,        // Code model
-    llvm.CodeGenOpt.Default,     // Optimization level
-    false                        // JIT mode
-);
-`
-
-**Methods:**
-
-`js
-// Get data layout for target
-const dataLayout = machine.createDataLayout();
-module.setDataLayout(dataLayout);
-
-// Emit to file
-machine.emitToFile(module, '/path/to/output.o', llvm.CodeGenFileType.Object);
-
-// Emit to buffer
-const buffer = machine.emitToBuffer(module, llvm.CodeGenFileType.Object);
-`
-
-## Relocation Models
-
-Controls how code addresses are resolved:
-
-`js
-llvm.Reloc.Static          // No relocation (position-independent not required)
-llvm.Reloc.PIC_            // Position-independent code
-llvm.Reloc.DynamicNoPIC    // Dynamic linking without PIC
-llvm.Reloc.ROPI           // Read-only position independent
-llvm.Reloc.RWPI           // Read-write position independent
-llvm.Reloc.ROPI_RWPI      // Combined ROPI and RWPI
-`
-
-## Code Models
-
-Defines assumptions about code and data size:
-
-`js
-llvm.CodeModel.Tiny        // Code is very small (<= 1 KB)
-llvm.CodeModel.Small       // Code and data fit in 2 GB (default)
-llvm.CodeModel.Kernel      // Kernel mode (address space limitations)
-llvm.CodeModel.Medium      // Medium code and data size
-llvm.CodeModel.Large       // Large code and data size (no assumptions)
-`
-
-## Optimization Levels
-
-`js
-llvm.CodeGenOpt.None       // -O0: No optimization
-llvm.CodeGenOpt.Less       // -O1: Light optimization
-llvm.CodeGenOpt.Default    // -O2: Balanced optimization
-llvm.CodeGenOpt.Aggressive // -O3: Maximum optimization
-`
-
-## Code Generation File Types
-
-`js
-llvm.CodeGenFileType.Assembly  // .s assembly file
-llvm.CodeGenFileType.Object    // .o object file
-llvm.CodeGenFileType.Null      // No output
-`
-
-## Complete Example: Compile to Object File
-
-`js
-import llvm from 'llvm-bindings';
-import { writeFileSync } from 'fs';
-
-// Initialize targets
+// Every backend your LLVM build contains (for cross-compiling)
 llvm.InitializeAllTargetInfos();
 llvm.InitializeAllTargets();
 llvm.InitializeAllTargetMCs();
 llvm.InitializeAllAsmPrinters();
+llvm.InitializeAllAsmParsers();
+llvm.InitializeAllDisassemblers();
+```
 
-// Create module with code
-const context = new llvm.LLVMContext();
-const module = new llvm.Module('example', context);
-const builder = new llvm.IRBuilder(context);
+Like other LLVM functions, `InitializeNative*` return `false` on success.
 
-// Create add function
-const funcType = llvm.FunctionType.get(
-    llvm.Type.getInt32Ty(context),
-    [llvm.Type.getInt32Ty(context), llvm.Type.getInt32Ty(context)],
-    false
-);
-const addFunc = llvm.Function.Create(
-    funcType,
-    llvm.GlobalValue.LinkageTypes.ExternalLinkage,
-    'add',
-    module
-);
+You can only target backends that were compiled into your LLVM. Many prebuilt Windows packages include only x86, for example. If a backend is missing, `lookupTarget` prints `No available targets are compatible with triple "..."` and returns `null`.
 
-const entryBB = llvm.BasicBlock.Create(context, 'entry', addFunc);
-builder.SetInsertPoint(entryBB);
-const result = builder.CreateAdd(addFunc.getArg(0), addFunc.getArg(1));
-builder.CreateRet(result);
+## Target triples
 
-// Get target and create machine
-const target = llvm.TargetRegistry.lookupTarget('x86_64')!;
+| Triple | Platform |
+|---|---|
+| `x86_64-pc-linux-gnu` | Linux x86-64 |
+| `aarch64-unknown-linux-gnu` | Linux ARM64 |
+| `x86_64-apple-darwin` | macOS Intel |
+| `arm64-apple-darwin` | macOS Apple Silicon |
+| `x86_64-pc-windows-msvc` | Windows x86-64 (MSVC ABI) |
+| `wasm32-unknown-unknown` | WebAssembly |
+
+`llvm.config.LLVM_DEFAULT_TARGET_TRIPLE` is the triple LLVM was configured for, which is normally the host. `llvm.config.LLVM_HOST_TRIPLE` is the machine LLVM itself was built on.
+
+## Target and TargetMachine
+
+```js
+const target = llvm.TargetRegistry.lookupTarget(triple);   // Target, or null
+target.getName();              // 'x86-64'
+target.getShortDescription();  // '64-bit X86: EM64T and AMD64'
+```
+
+`createTargetMachine` takes up to seven arguments. Only the first two are required:
+
+```js
 const machine = target.createTargetMachine(
-    'x86_64-unknown-linux-gnu',
-    'generic',
-    '',
-    llvm.Reloc.PIC_,
-    llvm.CodeModel.Small,
-    llvm.CodeGenOpt.Default
+    triple,                   // target triple
+    'generic',                // CPU, e.g. 'generic', 'x86-64-v3', 'apple-m1'
+    '',                       // features, e.g. '+avx2,+fma'
+    llvm.Reloc.PIC_,          // relocation model
+    llvm.CodeModel.Small,     // code model
+    llvm.CodeGenOpt.Default,  // backend optimization level
+    false                     // JIT
 );
+```
 
-// Set module data layout to match target
-module.setDataLayout(machine.createDataLayout());
+The CPU name `'native'` isn't understood here: LLVM prints `'native' is not a recognized processor for this target (ignoring processor)` and falls back to a generic CPU. Pass a real CPU name instead.
 
-// Emit to object file
-machine.emitToFile(module, '/tmp/output.o', llvm.CodeGenFileType.Object);
-console.log('Generated /tmp/output.o');
+| Method | Description |
+|---|---|
+| `createDataLayout()` | `DataLayout` for this target; pass it to `mod.setDataLayout` |
+| `emitToFile(mod, path, fileType)` | Write an object or assembly file |
+| `emitToBuffer(mod, fileType)` | Return a Node.js `Buffer` instead |
 
-// Or emit to buffer
-const objectBuffer = machine.emitToBuffer(module, llvm.CodeGenFileType.Object);
-console.log('Generated', objectBuffer.length, 'bytes');
-`
+Always set the module's triple and data layout **before** optimizing. The optimizer uses them, and code generation fails or produces wrong code if they don't match the machine.
 
-## Pass Managers
+### Options
 
-Optimize and analyze code with passes.
+| Namespace | Values | Notes |
+|---|---|---|
+| `llvm.Reloc` | `Static`, `PIC_`, `DynamicNoPIC`, `ROPI`, `RWPI`, `ROPI_RWPI` | Use `PIC_` for shared libraries and for PIE executables, which most Linux distributions build by default |
+| `llvm.CodeModel` | `Tiny`, `Small`, `Kernel`, `Medium`, `Large` | `Small` (code and data within 2 GB) is the normal choice |
+| `llvm.CodeGenOpt` | `None`, `Less`, `Default`, `Aggressive` | Backend optimization (instruction selection, scheduling, register allocation): roughly `-O0` to `-O3` |
+| `llvm.CodeGenFileType` | `Object`, `Assembly`, `Null` | `Null` runs code generation without producing output |
 
-### OptimizationLevel
+`CodeGenOpt` only affects the backend. IR-level optimization is done by the pass manager.
 
-Control optimization pipeline:
+## Optimizing IR
 
-`js
-llvm.OptimizationLevel.O0   // No optimization
-llvm.OptimizationLevel.O1   // Light optimization
-llvm.OptimizationLevel.O2   // Balanced optimization
-llvm.OptimizationLevel.O3   // Maximum optimization
-llvm.OptimizationLevel.Os   // Optimize for size (runs O2 pipeline + size attribute)
-llvm.OptimizationLevel.Oz   // Minimize size (runs O2 pipeline + minsize attribute)
-`
+### The standard pipeline
 
-### ModulePassManager
+`ModulePassManager` is created with LLVM's default pipeline for the requested level, the same one `clang -O2` uses. Usually this is all you need:
 
-Run module-level passes:
-
-`js
-// Create with optimization level
+```js
 const mpm = new llvm.ModulePassManager(llvm.OptimizationLevel.O2);
+mpm.run(mod);
+```
 
-// Or use default
-const mpm = new llvm.ModulePassManager();
+| Level | Pipeline |
+|---|---|
+| `llvm.OptimizationLevel.O0` | Minimal: only passes needed for correctness (always-inline and similar) |
+| `O1` | Fast, basic optimizations |
+| `O2` | Recommended default |
+| `O3` | `O2` plus more aggressive inlining and loop optimizations |
+| `Os` / `Oz` | Since LLVM 23 these run the `O2` pipeline. To optimize for size, also add the `OptimizeForSize` (`optsize`) or `MinSize` (`minsize`) attribute to your functions |
 
-// Run on module
-mpm.run(module);
-`
+`new llvm.ModulePassManager()` with no arguments uses `O0`.
 
-### FunctionPassManager
+The example below turns a stack-based function into a single instruction:
 
-Run function-level passes:
+```llvm
+; before                                  ; after O2
+define i32 @twice(i32 %0) {               define i32 @twice(i32 %0) #0 {
+entry:                                    entry:
+  %x = alloca i32, align 4                  %r = shl i32 %0, 1
+  store i32 %0, ptr %x, align 4             ret i32 %r
+  %v = load i32, ptr %x, align 4          }
+  %r = add i32 %v, %v
+  ret i32 %r
+}
+```
 
-`js
-const mpm = new llvm.ModulePassManager(llvm.OptimizationLevel.O2);
+### Adding passes
 
-// Create function pass manager
+`createFunctionPassManager(ltoPhase?)` returns a `FunctionPassManager` that already contains LLVM's function simplification pipeline for the module pass manager's level. You can append extra passes to it, then add it to the module pipeline:
+
+```js
+const mpm = new llvm.ModulePassManager(llvm.OptimizationLevel.O1);
 const fpm = mpm.createFunctionPassManager(llvm.ThinOrFullLTOPhase.None);
 
-// Add passes
-fpm.addSROAPass();           // Scalar Replacement of Aggregates
-fpm.addEarlyCSEPass();       // Early Common Subexpression Elimination
-fpm.addInstCombinePass();    // Instruction Combining
+fpm.addSROAPass();          // promote allocas to registers, split aggregates
+fpm.addEarlyCSEPass(true);  // common subexpression elimination (true = with MemorySSA)
+fpm.addInstCombinePass();   // peephole simplifications
 
-// Add function passes to module pipeline
 mpm.addFunctionPasses(fpm);
+mpm.addVerifierPass();      // check the IR after the pipeline
+mpm.run(mod);
+```
 
-// Add verification pass
-mpm.addVerifierPass();
+Notes:
 
-// Run module passes
-mpm.run(module);
-`
+- Don't call `createFunctionPassManager` on an `O0` pass manager. LLVM's function simplification pipeline requires optimization to be on, and LLVM builds with assertions enabled abort.
+- Only `SROA`, `EarlyCSE` and `InstCombine` can be added individually. Fully custom pipelines aren't supported yet.
+- `llvm.ThinOrFullLTOPhase` (`None`, `ThinLTOPreLink`, `ThinLTOPostLink`, `FullLTOPreLink`, `FullLTOPostLink`) tunes the pipeline for link-time optimization. Use `None` when you aren't doing LTO.
 
-### Available Passes
+## Calling conventions
 
-`js
-// Function-level passes
-fpm.addSROAPass()              // Scalar Replacement of Aggregates
-fpm.addEarlyCSEPass()          // Early Common Subexpression Elimination
-fpm.addInstCombinePass()       // Instruction Combining
-`
+```js
+fn.setCallingConv(llvm.CallingConv.Fast);
+fn.getCallingConv();   // number
+```
 
-### LTO Phases
+Common values: `C` (default), `Fast`, `Cold`, `Tail`, `X86_StdCall`, `X86_FastCall`, `X86_ThisCall`, `X86_VectorCall`, `X86_64_SysV`, `Win64`, `ARM_AAPCS`, `ARM_AAPCS_VFP`, `AArch64_VectorCall`, `WASM_EmscriptenInvoke`. The full list is in `llvm.CallingConv`.
 
-For Link-Time Optimization:
+A call must use the same convention as the function it calls. The verifier doesn't catch a mismatch, and the call has undefined behavior at run time.
 
-`js
-llvm.ThinOrFullLTOPhase.None                // No LTO
-llvm.ThinOrFullLTOPhase.ThinLTOPreLink      // Thin LTO pre-link
-llvm.ThinOrFullLTOPhase.ThinLTOPostLink     // Thin LTO post-link
-llvm.ThinOrFullLTOPhase.FullLTOPreLink      // Full LTO pre-link
-llvm.ThinOrFullLTOPhase.FullLTOPostLink     // Full LTO post-link
-`
+## Next steps
 
-## Example: Optimize Before Compilation
-
-`js
-import llvm from 'llvm-bindings';
-
-// ... (create module with code) ...
-
-// Initialize targets
-llvm.InitializeAllTargetInfos();
-llvm.InitializeAllTargets();
-llvm.InitializeAllTargetMCs();
-llvm.InitializeAllAsmPrinters();
-
-// Optimize module
-const mpm = new llvm.ModulePassManager(llvm.OptimizationLevel.O2);
-const fpm = mpm.createFunctionPassManager(llvm.ThinOrFullLTOPhase.None);
-
-fpm.addEarlyCSEPass();
-fpm.addInstCombinePass();
-mpm.addFunctionPasses(fpm);
-mpm.addVerifierPass();
-
-console.log('Running optimization passes...');
-mpm.run(module);
-
-// Compile optimized code
-const target = llvm.TargetRegistry.lookupTarget('x86_64')!;
-const machine = target.createTargetMachine(
-    'x86_64-unknown-linux-gnu',
-    'generic',
-    '',
-    llvm.Reloc.PIC_,
-    llvm.CodeModel.Small,
-    llvm.CodeGenOpt.Default
-);
-
-module.setDataLayout(machine.createDataLayout());
-machine.emitToFile(module, 'optimized.o', llvm.CodeGenFileType.Object);
-`
-
-## Calling Convention
-
-Specify how functions pass arguments:
-
-`js
-llvm.CallingConv.C             // C calling convention
-llvm.CallingConv.Fast          // Fast calling convention
-llvm.CallingConv.Cold          // Cold (rarely executed)
-llvm.CallingConv.X86_StdCall   // x86 standard call
-llvm.CallingConv.X86_FastCall  // x86 fast call
-llvm.CallingConv.X86_ThisCall  // x86 this call (member functions)
-llvm.CallingConv.ARM_AAPCS     // ARM AAPCS
-llvm.CallingConv.ARM_AAPCS_VFP // ARM AAPCS with VFP
-llvm.CallingConv.X86_64_SysV   // x86-64 System V
-llvm.CallingConv.Win64         // Windows x64
-`
-
-**Usage:**
-
-`js
-func.setCallingConv(llvm.CallingConv.Fast);
-const cc = func.getCallingConv();
-`
-
-## Next Steps
-
-- Learn about [Pass managers and optimization strategies](https://llvm.org/docs/Passes/)
-- Read LLVM's [code generation documentation](https://llvm.org/docs/CodeGenerator/)
-- Check out the [Quick Start](Quick-Start) for practical examples
-
+- [Utilities](Utilities): bitcode output, linking modules, attributes
+- [Debug Info](Debug-Info): make the output debuggable
+- [LLVM's new pass manager](https://llvm.org/docs/NewPassManager.html)

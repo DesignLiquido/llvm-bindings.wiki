@@ -1,363 +1,179 @@
 ﻿# Utilities
 
-Utility functions for verification, intrinsics, linking, and configuration.
+Verification, intrinsics, attributes, linking, bitcode, IR parsing and build configuration.
 
-## Module Verification
+## Verification
 
-Verify that generated IR is well-formed:
+```js
+if (llvm.verifyFunction(fn)) { /* fn is broken */ }
+if (llvm.verifyModule(mod)) { /* mod is broken */ }
+```
 
-`js
-// Verify a single function
-if (llvm.verifyFunction(func)) {
-    console.error('Function verification failed');
-    process.exit(1);
-}
+Both return **`true` when the IR is invalid** and print the reason to stderr, for example:
 
-// Verify entire module
-if (llvm.verifyModule(module)) {
-    console.error('Module verification failed');
-    process.exit(1);
-}
-`
+```
+Instruction has a name, but provides a void value!
+  %r = call void @log()
+```
 
-## Intrinsic Functions
+Verify before optimizing or emitting code. Invalid IR can crash LLVM inside the pass manager or the backend, and that takes the whole Node.js process down with it.
 
-LLVM intrinsics are built-in functions representing operations that cannot be expressed in IR alone.
+## Intrinsics
 
-**Declaration:**
+Intrinsics are functions built into LLVM, named `llvm.*`. Get a declaration with `Intrinsic.getDeclaration`, then call it like any other function. *Overloaded* intrinsics need the types they are specialized for:
 
-`js
-// Get intrinsic function
-const memcpyFunc = llvm.Intrinsic.getDeclaration(
-    module,
-    llvm.Intrinsic.memcpy,
-    [
-        llvm.Type.getInt8PtrTy(context),  // dest type
-        llvm.Type.getInt8PtrTy(context),  // src type
-        llvm.Type.getInt64Ty(context)     // size type
-    ]
-);
-`
+```js
+// declare double @llvm.sqrt.f64(double)
+const sqrt = llvm.Intrinsic.getDeclaration(mod, llvm.Intrinsic.sqrt, [builder.getDoubleTy()]);
+const root = builder.CreateCall(sqrt, [x], 'root');
 
-**Available Intrinsics:**
-
-### Memory Operations
-
-`js
-llvm.Intrinsic.memcpy              // Copy memory
-llvm.Intrinsic.memmove             // Move memory
-llvm.Intrinsic.memset              // Set memory to value
-llvm.Intrinsic.memcpy_inline       // Inline memcpy
-llvm.Intrinsic.memmove_element_unordered_atomic
-llvm.Intrinsic.memset_element_unordered_atomic
-`
-
-### Math Functions
-
-`js
-llvm.Intrinsic.sin
-llvm.Intrinsic.cos
-llvm.Intrinsic.sqrt
-llvm.Intrinsic.pow
-llvm.Intrinsic.exp
-llvm.Intrinsic.exp2
-llvm.Intrinsic.log
-llvm.Intrinsic.log2
-llvm.Intrinsic.log10
-llvm.Intrinsic.fabs
-llvm.Intrinsic.ceil
-llvm.Intrinsic.floor
-llvm.Intrinsic.trunc
-llvm.Intrinsic.round
-llvm.Intrinsic.rint
-llvm.Intrinsic.nearbyint
-llvm.Intrinsic.maxnum
-llvm.Intrinsic.minnum
-llvm.Intrinsic.maximum
-llvm.Intrinsic.minimum
-llvm.Intrinsic.copysign
-llvm.Intrinsic.fma              // Fused multiply-add
-`
-
-### Bit Operations
-
-`js
-llvm.Intrinsic.bitreverse        // Reverse bits
-llvm.Intrinsic.bswap             // Byte swap
-llvm.Intrinsic.ctlz              // Count leading zeros
-llvm.Intrinsic.cttz              // Count trailing zeros
-llvm.Intrinsic.ctpop             // Count set bits (population count)
-llvm.Intrinsic.fshl              // Funnel shift left
-llvm.Intrinsic.fshr              // Funnel shift right
-`
-
-### Atomic Operations
-
-`js
-llvm.Intrinsic.sadd_with_overflow
-llvm.Intrinsic.uadd_with_overflow
-llvm.Intrinsic.ssub_with_overflow
-llvm.Intrinsic.usub_with_overflow
-llvm.Intrinsic.smul_with_overflow
-llvm.Intrinsic.umul_with_overflow
-`
-
-### Exception Handling
-
-`js
-llvm.Intrinsic.eh_typeid_for
-llvm.Intrinsic.eh_exceptionpointer
-llvm.Intrinsic.eh_exceptioncode
-llvm.Intrinsic.eh_unwind_init
-llvm.Intrinsic.eh_dwarf_cfa
-`
-
-### Debug Operations
-
-`js
-llvm.Intrinsic.dbg_declare
-llvm.Intrinsic.dbg_value
-llvm.Intrinsic.dbg_label
-llvm.Intrinsic.dbg_addr
-`
-
-### Optimization Hints
-
-`js
-llvm.Intrinsic.assume          // Assume condition is true
-llvm.Intrinsic.expect          // Expect value (for branch prediction)
-llvm.Intrinsic.invariant_start // Begin invariant section
-llvm.Intrinsic.invariant_end   // End invariant section
-llvm.Intrinsic.launder_invariant_group
-llvm.Intrinsic.strip_invariant_group
-`
-
-### Stack Intrinsics
-
-`js
-llvm.Intrinsic.stacksave       // Save stack pointer
-llvm.Intrinsic.stackrestore    // Restore stack pointer
-llvm.Intrinsic.stackprotector  // Stack protection
-`
-
-### Other
-
-`js
-llvm.Intrinsic.trap            // Trap execution
-llvm.Intrinsic.debugtrap       // Debug trap
-llvm.Intrinsic.donothing       // No-op
-llvm.Intrinsic.returnaddress   // Get return address
-llvm.Intrinsic.frameaddress    // Get frame address
-llvm.Intrinsic.prefetch        // Prefetch memory
-`
-
-**Example: Using memcpy**
-
-`js
-// Get memcpy intrinsic
-const memcpyIntrinsic = llvm.Intrinsic.getDeclaration(
-    module,
-    llvm.Intrinsic.memcpy,
-    [
-        llvm.Type.getInt8PtrTy(context),
-        llvm.Type.getInt8PtrTy(context),
-        llvm.Type.getInt64Ty(context)
-    ]
-);
-
-// Call it
-const dest = builder.CreateAlloca(llvm.Type.getInt8Ty(context), builder.getInt32(100));
-const src = builder.CreateAlloca(llvm.Type.getInt8Ty(context), builder.getInt32(100));
-
-builder.CreateCall(memcpyIntrinsic, [
-    builder.CreateBitCast(dest, llvm.Type.getInt8PtrTy(context)),
-    builder.CreateBitCast(src, llvm.Type.getInt8PtrTy(context)),
-    builder.getInt64(100),
-    builder.getInt1(false)  // isVolatile
+// declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
+const memcpy = llvm.Intrinsic.getDeclaration(mod, llvm.Intrinsic.memcpy, [
+    builder.getPtrTy(),     // dest
+    builder.getPtrTy(),     // src
+    builder.getInt64Ty(),   // length
 ]);
-`
+builder.CreateCall(memcpy, [dest, src, builder.getInt64(100), builder.getFalse() /* isVolatile */]);
 
-## Module Linking
+// declare void @llvm.trap(), which isn't overloaded
+const trap = llvm.Intrinsic.getDeclaration(mod, llvm.Intrinsic.trap);
+```
 
-Combine multiple modules:
+### Example: checked addition
 
-`js
-const linker = new llvm.Linker(destModule);
+```js
+// declare { i32, i1 } @llvm.sadd.with.overflow.i32(i32, i32)
+const sadd = llvm.Intrinsic.getDeclaration(mod, llvm.Intrinsic.sadd_with_overflow, [builder.getInt32Ty()]);
 
-// Link another module into dest
-if (linker.linkInModule(srcModule)) {
-    console.error('Linking failed');
-    process.exit(1);
-}
+const res = builder.CreateCall(sadd, [a, b], 'res');
+const sum = builder.CreateExtractValue(res, [0], 'sum');
+const overflow = builder.CreateExtractValue(res, [1], 'overflow');
+builder.CreateCondBr(overflow, overflowBB, okBB);
 
-// Or use static method
-if (llvm.Linker.linkModules(destModule, srcModule)) {
-    console.error('Linking failed');
-}
-`
+builder.SetInsertPoint(overflowBB);
+builder.CreateCall(llvm.Intrinsic.getDeclaration(mod, llvm.Intrinsic.trap));
+builder.CreateUnreachable();
+```
 
-## IR File Parsing
+### Commonly used intrinsics
 
-Parse LLVM IR from file:
+The constant names use `_` where the IR name has `.`: `llvm.Intrinsic.sadd_with_overflow` is `llvm.sadd.with.overflow`. About 300 intrinsics are available; see `llvm.Intrinsic` in the typings for the full list.
 
-`js
-const errorDiag = new llvm.SMDiagnostic();
+| Group | Constants |
+|---|---|
+| Memory | `memcpy`, `memmove`, `memset`, `memcpy_inline`, `lifetime_start`, `lifetime_end` |
+| Math (overloaded on the float type) | `sqrt`, `sin`, `cos`, `pow`, `powi`, `exp`, `exp2`, `log`, `log2`, `log10`, `fabs`, `floor`, `ceil`, `trunc`, `round`, `rint`, `nearbyint`, `copysign`, `fma`, `fmuladd`, `minnum`, `maxnum`, `minimum`, `maximum` |
+| Integer (overloaded on the integer type) | `abs`, `smax`, `smin`, `umax`, `umin`, `ctpop`, `ctlz`, `cttz`, `bswap`, `bitreverse`, `fshl`, `fshr` |
+| Overflow checks (return `{ iN, i1 }`) | `sadd_with_overflow`, `uadd_with_overflow`, `ssub_with_overflow`, `usub_with_overflow`, `smul_with_overflow`, `umul_with_overflow` |
+| Saturating arithmetic | `sadd_sat`, `uadd_sat`, `ssub_sat`, `usub_sat` |
+| Optimizer hints | `assume`, `expect`, `invariant_start`, `invariant_end`, `launder_invariant_group`, `strip_invariant_group` |
+| Stack | `stacksave`, `stackrestore`, `stackprotector` |
+| Misc | `trap`, `debugtrap`, `donothing`, `returnaddress`, `frameaddress`, `prefetch`, `vscale` |
 
-const parsedModule = llvm.parseIRFile(
-    '/path/to/file.ll',
-    errorDiag,
-    context
-);
+`ctlz` and `cttz` take a second `i1` argument ("is zero poison"), and `abs` takes one too ("is INT_MIN poison").
 
-if (!parsedModule) {
-    console.error('Parse failed');
-}
-`
-
-## Bitcode Operations
-
-Write modules to LLVM bitcode format:
-
-`js
-// Write bitcode to file
-llvm.WriteBitcodeToFile(module, '/path/to/output.bc');
-`
-
-## Configuration Info
-
-Access LLVM configuration information:
-
-`js
-// LLVM version
-console.log(llvm.config.LLVM_VERSION_MAJOR);      // Major version
-console.log(llvm.config.LLVM_VERSION_MINOR);      // Minor version
-console.log(llvm.config.LLVM_VERSION_PATCH);      // Patch version
-console.log(llvm.config.LLVM_VERSION_STRING);     // Version string
-
-// Target information
-console.log(llvm.config.LLVM_DEFAULT_TARGET_TRIPLE);  // Default target
-console.log(llvm.config.LLVM_HOST_TRIPLE);            // Host triple
-console.log(llvm.config.LLVM_ON_UNIX);                // 1 if UNIX, 0 if Windows
-`
-
-**Example:**
-
-`js
-import llvm from 'llvm-bindings';
-
-console.log('LLVM Version:', llvm.config.LLVM_VERSION_STRING);
-console.log('Default Triple:', llvm.config.LLVM_DEFAULT_TARGET_TRIPLE);
-console.log('Host Triple:', llvm.config.LLVM_HOST_TRIPLE);
-console.log('Unix System:', llvm.config.LLVM_ON_UNIX === 1 ? 'Yes' : 'No');
-`
-
-## Global String Creation
-
-Create string constants in modules:
-
-`js
-// Create module-level string
-const globalStr = builder.CreateGlobalString('Hello World', 'msg_str', 0, module);
-
-// Create global string pointer (returns pointer to string)
-const strPtr = builder.CreateGlobalStringPtr('Error message', 'err', 0, module);
-`
+Don't call `dbg_declare`/`dbg_value` directly; use `DIBuilder` (see [Debug Info](Debug-Info)). `llvm.Intrinsic.dbg_addr` no longer exists in LLVM; older typings still list it.
 
 ## Attributes
 
-Add attributes to functions and parameters:
+Attributes give the optimizer and code generator extra facts about functions, parameters and return values.
 
-`js
-// Get attribute
-const attr = llvm.Attribute.get(context, llvm.Attribute.AttrKind.NoInline);
+```js
+fn.addFnAttr(llvm.Attribute.AttrKind.NoUnwind);        // function attribute
+fn.addFnAttr(llvm.Attribute.AttrKind.NoInline);
+fn.addParamAttr(0, llvm.Attribute.AttrKind.NoAlias);   // first parameter (0-based)
+fn.addParamAttr(0, llvm.Attribute.AttrKind.NonNull);
+fn.addRetAttr(llvm.Attribute.AttrKind.NoUndef);        // return value
 
-// Add to function
-func.addFnAttr(llvm.Attribute.AttrKind.AlwaysInline);
+// String attributes, as used by clang
+fn.addFnAttr(llvm.Attribute.get(context, 'frame-pointer', 'all'));
+fn.addFnAttr(llvm.Attribute.get(context, 'target-cpu', 'x86-64-v3'));
+```
 
-// Add to parameter
-func.addParamAttr(0, llvm.Attribute.AttrKind.ByVal);
+Attributes must be valid where you put them. Otherwise `verifyModule` fails:
 
-// Add to return value
-func.addRetAttr(llvm.Attribute.AttrKind.NonNull);
-`
+- **Function only:** `AlwaysInline`, `NoInline`, `InlineHint`, `NoReturn`, `NoUnwind`, `WillReturn`, `Cold`, `Hot`, `MinSize`, `OptimizeForSize`, `OptimizeNone` (needs `NoInline` too), `Naked`, `NoRecurse`, `MustProgress`, `UWTable`, `StackProtect*`, `Sanitize*`
+- **Parameter / return only:** `NoAlias`, `NonNull`, `NoUndef`, `ZExt`, `SExt`, `InReg`, `Returned` (parameter only)
+- **No longer valid on functions:** `ReadNone`, `ReadOnly`, `WriteOnly`, `ArgMemOnly`, `InaccessibleMemOnly` and `InaccessibleMemOrArgMemOnly`. Since LLVM 16 a function's memory behavior is the `memory(...)` attribute, which the bindings can't create. `fn.addFnAttr(llvm.Attribute.AttrKind.ReadNone)` gives `Attribute 'readnone' does not apply to functions!`. These kinds still work on **parameters**, for example `fn.addParamAttr(0, llvm.Attribute.AttrKind.ReadOnly)`.
 
-**Available Attributes:**
+Attributes that carry a value are created with `Attribute.get`. The value must match the kind:
 
-`js
-llvm.Attribute.AttrKind.AlwaysInline
-llvm.Attribute.AttrKind.NoInline
-llvm.Attribute.AttrKind.InlineHint
-llvm.Attribute.AttrKind.NoAlias
-llvm.Attribute.AttrKind.NoReturn
-llvm.Attribute.AttrKind.NoUnwind
-llvm.Attribute.AttrKind.ReadOnly
-llvm.Attribute.AttrKind.ReadNone
-llvm.Attribute.AttrKind.WriteOnly
-llvm.Attribute.AttrKind.StackProtect
-llvm.Attribute.AttrKind.StackProtectReq
-llvm.Attribute.AttrKind.StackProtectStrong
-llvm.Attribute.AttrKind.SanitizeAddress
-llvm.Attribute.AttrKind.SanitizeMemory
-llvm.Attribute.AttrKind.SanitizeThread
-llvm.Attribute.AttrKind.WillReturn
-llvm.Attribute.AttrKind.ByVal
-llvm.Attribute.AttrKind.ByRef
-llvm.Attribute.AttrKind.InAlloca
-llvm.Attribute.AttrKind.Returned
-llvm.Attribute.AttrKind.ZExt
-llvm.Attribute.AttrKind.SExt
-llvm.Attribute.AttrKind.Alignment
-llvm.Attribute.AttrKind.Dereferenceable
-llvm.Attribute.AttrKind.DereferenceableOrNull
-// ... and many more
-`
+```js
+// Integer attributes: Alignment, Dereferenceable, DereferenceableOrNull, StackAlignment, ...
+fn.addParamAttr(0, llvm.Attribute.get(context, llvm.Attribute.AttrKind.Alignment, 16));
+fn.addParamAttr(0, llvm.Attribute.get(context, llvm.Attribute.AttrKind.Dereferenceable, 8));
 
-## Example: Complete Utility Usage
+// Type attributes: ByVal, ByRef, StructRet, ElementType, InAlloca, Preallocated
+fn.addParamAttr(1, llvm.Attribute.get(context, llvm.Attribute.AttrKind.ByVal, pairType));
+// declare void @f(ptr align 16 dereferenceable(8), ptr byval(%Pair))
+```
 
-`js
-import llvm from 'llvm-bindings';
-import { readFileSync } from 'fs';
+If the value doesn't match the kind (for example, a type for `InReg` or no value for `Alignment`), `Attribute.get` throws `The attribute kind parameter is invalid`. Don't pass integer or type kinds as bare numbers to `addFnAttr`/`addParamAttr`; always go through `Attribute.get`.
 
-// Check LLVM version
-console.log('Using LLVM', llvm.config.LLVM_VERSION_STRING);
+> **10.0.1 and earlier:** integer and type attributes can't be created; `Attribute.get` throws for them. Only flag and string attributes work.
 
-// Create first module
-const context = new llvm.LLVMContext();
-const module1 = new llvm.Module('lib', context);
-const builder = new llvm.IRBuilder(context);
+## Linking modules
 
-// Create helper function
-const helperType = llvm.FunctionType.get(
-    llvm.Type.getInt32Ty(context),
-    [],
-    false
-);
-const helperFunc = llvm.Function.Create(
-    helperType,
-    llvm.GlobalValue.LinkageTypes.InternalLinkage,
-    'helper',
-    module1
-);
+```js
+// Copy everything from src into dest. Returns true on FAILURE.
+if (llvm.Linker.linkModules(dest, src)) {
+    throw new Error('Linking failed');
+}
+```
 
-const bb = llvm.BasicBlock.Create(context, 'entry', helperFunc);
-builder.SetInsertPoint(bb);
-builder.CreateRet(builder.getInt32(42));
+The source module is consumed by linking: don't use `src` afterwards. Both modules must belong to the same `LLVMContext`.
 
-// Add attributes
-helperFunc.addFnAttr(llvm.Attribute.AttrKind.NoUnwind);
-helperFunc.addFnAttr(llvm.Attribute.AttrKind.ReadNone);
+You can also create a linker once and link several modules into the same destination:
 
-// Verify
-llvm.verifyFunction(helperFunc);
-llvm.verifyModule(module1);
+```js
+const linker = new llvm.Linker(dest);
+for (const src of modules) {
+    if (linker.linkInModule(src)) {
+        throw new Error('Linking failed');
+    }
+}
+```
 
-console.log('Module 1:');
-console.log(module1.print());
-`
+In 10.0.1 and earlier, `linkInModule` always throws `Linker.linkInModule needs to be called with (src: Module)`. On those versions, use the static `linkModules`.
 
-## Next Steps
+## Bitcode
 
-- Review [Code Generation](Code-Generation) for compilation
-- Check [Instructions](Instructions) for more IR operations
-- Read [LLVM Intrinsics Reference](https://llvm.org/docs/LangRef/#intrinsics)
+```js
+llvm.WriteBitcodeToFile(mod, 'out.bc');
+```
 
+`.bc` files can be run with `lli`, optimized with `opt`, compiled with `llc`, or linked with `clang out.bc -o program`.
+
+## Parsing IR
+
+```js
+const diag = new llvm.SMDiagnostic();
+const parsed = llvm.parseIRFile('input.ll', diag, context);   // .ll or .bc
+if (parsed === null) {
+    throw new Error('Could not parse input.ll');   // the details were printed to stderr
+}
+parsed.getFunction('main');
+```
+
+If the file is missing or isn't valid IR, `parseIRFile` prints the diagnostic to stderr (for example `parseIRFile: input.ll:3:5: error: expected instruction opcode`) and returns `null`.
+
+> **Warning, 10.0.1 and earlier:** on failure, `parseIRFile` returns an empty `Module` object instead of `null`, and calling any method on it crashes the Node.js process (segmentation fault). On those versions, make sure the file exists and contains valid IR before parsing, for example by checking it with `llvm-as` first.
+
+## Build configuration
+
+```js
+llvm.config.LLVM_VERSION_STRING;          // '23.1.6'
+llvm.config.LLVM_VERSION_MAJOR;           // 23
+llvm.config.LLVM_VERSION_MINOR;           // 1
+llvm.config.LLVM_VERSION_PATCH;           // 6
+llvm.config.LLVM_DEFAULT_TARGET_TRIPLE;   // e.g. 'x86_64-pc-linux-gnu'
+llvm.config.LLVM_HOST_TRIPLE;
+llvm.config.LLVM_ON_UNIX;                 // 1 on Unix-like systems, 0 on Windows
+```
+
+## Next steps
+
+- [Code Generation](Code-Generation): compile to native code
+- [Troubleshooting](Troubleshooting): common errors
+- [LLVM intrinsics reference](https://llvm.org/docs/LangRef.html#intrinsic-functions)
+- [LLVM attributes reference](https://llvm.org/docs/LangRef.html#function-attributes)

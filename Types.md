@@ -1,336 +1,218 @@
 ﻿# Types
 
-LLVM's type system represents the data types used in your code.
+Every LLVM value has a type. Types are owned by an `LLVMContext` and are unique within it: asking twice for `i32` returns the same type.
 
-## Type Hierarchy
-
-`
+```
 Type
-├── Void
-├── Integer
-├── Float
-├── Pointer
-├── Struct
-├── Array
-├── Vector
-└── Function
-`
+├── IntegerType      i1, i8, i32, i64, iN
+├── (floating point) half, bfloat, float, double, x86_fp80, fp128, ppc_fp128
+├── PointerType      ptr, ptr addrspace(N)
+├── StructType       { i32, double }, %Named
+├── ArrayType        [10 x i32]
+├── VectorType       <4 x float>
+├── FunctionType     i32 (i32, ptr)
+└── (other)          void, label, metadata, token
+```
 
-## Primitive Types
+## Integer types
 
-### Integer Types
+```js
+const i1 = llvm.Type.getInt1Ty(context);      // booleans
+const i8 = llvm.Type.getInt8Ty(context);
+const i16 = llvm.Type.getInt16Ty(context);
+const i32 = llvm.Type.getInt32Ty(context);
+const i64 = llvm.Type.getInt64Ty(context);
+const i128 = llvm.Type.getInt128Ty(context);
+const i256 = llvm.Type.getIntNTy(context, 256); // any width
+const i24 = llvm.IntegerType.get(context, 24);  // same as getIntNTy
 
-`js
-// Create integer types
-const i1 = llvm.Type.getInt1Ty(context);      // 1-bit integer (boolean)
-const i8 = llvm.Type.getInt8Ty(context);      // 8-bit integer
-const i16 = llvm.Type.getInt16Ty(context);    // 16-bit integer
-const i32 = llvm.Type.getInt32Ty(context);    // 32-bit integer
-const i64 = llvm.Type.getInt64Ty(context);    // 64-bit integer
-const i128 = llvm.Type.getInt128Ty(context);  // 128-bit integer
+const alsoI32 = builder.getInt32Ty();          // shortcut through IRBuilder
+```
 
-// Create arbitrary width integer
-const i256 = llvm.Type.getIntNTy(context, 256);
+LLVM integers have no sign. Signedness is chosen by the instruction (`sdiv` or `udiv`, `icmp slt` or `icmp ult`, `sext` or `zext`).
 
-// Or using IRBuilder
+To check the width, use `isIntegerTy(bits)`. `IntegerType` has no `getBitWidth()`:
+
+```js
+i32.isIntegerTy();    // true
+i32.isIntegerTy(32);  // true
+i32.isIntegerTy(64);  // false
+```
+
+## Floating-point types
+
+```js
+llvm.Type.getHalfTy(context);      // half      (16-bit IEEE)
+llvm.Type.getBFloatTy(context);    // bfloat    (16-bit brain float)
+llvm.Type.getFloatTy(context);     // float     (32-bit IEEE)
+llvm.Type.getDoubleTy(context);    // double    (64-bit IEEE)
+llvm.Type.getX86_FP80Ty(context);  // x86_fp80  (x87 80-bit)
+llvm.Type.getFP128Ty(context);     // fp128     (128-bit IEEE)
+llvm.Type.getPPC_FP128Ty(context); // ppc_fp128 (PowerPC double-double)
+```
+
+## Other primitive types
+
+```js
+llvm.Type.getVoidTy(context);      // return type of procedures
+llvm.Type.getLabelTy(context);     // type of basic blocks
+llvm.Type.getMetadataTy(context);
+llvm.Type.getTokenTy(context);
+```
+
+## Pointer types
+
+Since LLVM 18 all pointers are **opaque**: a pointer is just `ptr` and doesn't record what it points to. Instructions that read memory take the element type explicitly, for example `CreateLoad(i32, p)` and `CreateGEP(structTy, p, ...)`.
+
+```js
+const ptr = llvm.PointerType.get(context, 0);      // ptr
+const ptrAS1 = llvm.PointerType.get(context, 1);   // ptr addrspace(1)
+const same = llvm.PointerType.getUnqual(context);  // ptr (address space 0)
+const viaBuilder = builder.getPtrTy();             // ptr
+
+ptr.isPointerTy();  // true
+ptr.isOpaque();     // always true
+```
+
+Older helpers such as `llvm.Type.getInt8PtrTy(context)`, `getInt32PtrTy`, `type.getPointerTo()` and `builder.getInt8PtrTy()` still exist and all return the same opaque `ptr`. The typed-pointer APIs (`PointerType.get(elementType, ...)`, `getNonOpaquePointerElementType()`) no longer exist.
+
+## Struct types
+
+```js
 const i32 = builder.getInt32Ty();
-`
+const f64 = builder.getDoubleTy();
 
-### Floating Point Types
+// Named struct with a body:  %Point = type { i32, i32 }
+const point = llvm.StructType.create(context, [i32, i32], 'Point');
 
-`js
-const halfTy = llvm.Type.getHalfTy(context);       // half (16-bit)
-const bfloatTy = llvm.Type.getBFloatTy(context);   // bfloat
-const floatTy = llvm.Type.getFloatTy(context);     // float (32-bit)
-const doubleTy = llvm.Type.getDoubleTy(context);   // double (64-bit)
-const x86_fp80Ty = llvm.Type.getX86_FP80Ty(context); // x87 80-bit
-const fp128Ty = llvm.Type.getFP128Ty(context);     // 128-bit FP
-`
+// Packed struct (no padding):  %Packed = type <{ i8, i32 }>
+const packed = llvm.StructType.create(context, [builder.getInt8Ty(), i32], 'Packed', true);
 
-### Other Primitive Types
+// Opaque struct first, body later (for recursive types such as linked lists)
+const node = llvm.StructType.create(context, 'Node');
+node.setBody([i32, builder.getPtrTy()]);
 
-`js
-const voidTy = llvm.Type.getVoidTy(context);
-const labelTy = llvm.Type.getLabelTy(context);
-const metadataTy = llvm.Type.getMetadataTy(context);
-const tokenTy = llvm.Type.getTokenTy(context);
-`
-
-## Pointer Type
-
-Represents a memory address (opaque in LLVM 15+).
-
-`js
-// Create opaque pointer
-const ptr = llvm.PointerType.get(context, 0);
-const unqualPtr = llvm.PointerType.getUnqual(context);
-
-// Or via convenience methods on Type
-const ptr = llvm.Type.getInt8PtrTy(context);
-const ptr = builder.getPtrTy();
-
-// Check if type is pointer
-if (type.isPointerTy()) {
-    console.log('Type is a pointer');
-}
-`
-
-**Opaque Pointers (LLVM 15+):**
-
-Opaque pointers in LLVM 15+ don't carry element type information:
-
-`js
-const ptr = llvm.PointerType.get(context, 0);  // Address space 0
-console.log(ptr.isOpaque());                   // true
-`
-
-**Compatibility:**
-
-For typed-pointer code (pre-LLVM 15), use compatibility helpers:
-
-`js
-// These still work and return opaque pointers
-const ptr = llvm.PointerType.getUnqual(context);
-const ptr = llvm.Type.getInt8PtrTy(context);
-`
-
-## Integer Type
-
-Represents a fixed-width integer.
-
-`js
-// Create IntegerType
-const i32 = llvm.IntegerType.get(context, 32);
-
-// Get bit width
-const bits = i32.isIntegerTy();  // Returns 32
-`
-
-## Struct Type
-
-Represents an aggregate type combining multiple fields.
-
-`js
-// Create named struct (initially empty)
-const myStruct = llvm.StructType.create(context, 'MyStruct');
-
-// Create struct with fields
-const pointStruct = llvm.StructType.create(
-    context,
-    [
-        llvm.Type.getInt32Ty(context),    // x
-        llvm.Type.getInt32Ty(context)     // y
-    ],
-    'Point'
-);
-
-// Create packed struct (no padding between fields)
-const packed = llvm.StructType.create(
-    context,
-    [
-        llvm.Type.getInt8Ty(context),
-        llvm.Type.getInt32Ty(context)
-    ],
-    'PackedData',
-    true  // isPacked
-);
-
-// Set body later
-const fwdDeclare = llvm.StructType.create(context, 'Forward');
-fwdDeclare.setBody([
-    llvm.Type.getInt32Ty(context),
-    llvm.Type.getFloatTy(context)
-]);
-
-// Query struct properties
-console.log(pointStruct.getName());        // 'Point'
-console.log(pointStruct.isOpaque());       // false
-console.log(pointStruct.isPacked());       // false
-console.log(pointStruct.isLiteral());      // false
-`
-
-**Struct Methods:**
+// Literal (anonymous) struct:  { i32, double }
+const pair = llvm.StructType.get(context, [i32, f64]);
+```
 
 | Method | Description |
-|--------|-------------|
-| create(context, name) | Create empty struct |
-| create(context, fields, name, packed) | Create with fields |
-| get(context) | Get literal struct |
-| setBody(fields) | Set struct fields |
-| setName(name) | Set struct name |
-| getName() | Get struct name |
-| hasName() | Check if named |
-| isOpaque() | Check if opaque (no body) |
-| isPacked() | Check if packed |
-| isLiteral() | Check if literal |
+|---|---|
+| `StructType.create(context, name)` | Named opaque struct, with no body yet |
+| `StructType.create(context, elements, name, isPacked?)` | Named struct with a body |
+| `StructType.get(context, elements?)` | Literal struct, unique by its contents |
+| `setBody(elements)` | Set the fields of an opaque struct |
+| `setName(name)`, `getName()`, `hasName()` | Name handling (literal structs have no name) |
+| `isOpaque()` | `true` while no body has been set |
+| `isPacked()` | `true` for packed structs |
+| `isLiteral()` | `true` for structs from `StructType.get` |
+| `getPointerTo(addrSpace?)` | `ptr` |
 
-## Array Type
+## Array types
 
-Represents a fixed-size array.
+```js
+const arr = llvm.ArrayType.get(builder.getInt32Ty(), 10);  // [10 x i32]
 
-`js
-// Create array: [10 x i32]
-const arrayType = llvm.ArrayType.get(
-    llvm.Type.getInt32Ty(context),
-    10
-);
+arr.getNumElements();                            // 10
+arr.getElementType();                            // i32
+llvm.ArrayType.isValidElementType(builder.getInt32Ty()); // true
+```
 
-// Query array type
-console.log(arrayType.getNumElements());   // 10
-console.log(arrayType.getElementType());   // i32
-`
+## Vector types
 
-## Vector Type
+`VectorType` exists so that vector values can be wrapped, but there is no factory method for it yet. You can't create `<4 x float>` directly from JavaScript.
 
-Represents a SIMD vector.
+## Function types
 
-`js
-// Vector types are typically created as:
-// <4 x float> (4 32-bit floats)
-// <8 x i32> (8 32-bit integers)
+```js
+const i32 = builder.getInt32Ty();
 
-// Most commonly used through constants
-// Vector operations are supported through IRBuilder instructions
-`
+// i32 (i32, i32)
+const binary = llvm.FunctionType.get(i32, [i32, i32], false);
 
-## Function Type
+// i32 (ptr, ...)   like printf
+const variadic = llvm.FunctionType.get(i32, [builder.getPtrTy()], true);
 
-Represents a function signature.
+// void ()
+const noArgs = llvm.FunctionType.get(builder.getVoidTy(), false);
+```
 
-`js
-// Create function type: i32 func(i32, i32)
-const returnType = llvm.Type.getInt32Ty(context);
-const paramTypes = [
-    llvm.Type.getInt32Ty(context),
-    llvm.Type.getInt32Ty(context)
-];
-const funcType = llvm.FunctionType.get(returnType, paramTypes, false);
+## Inspecting types
 
-// Variadic function: i32 func(i32, ...)
-const variadicType = llvm.FunctionType.get(returnType, paramTypes, true);
+`Type` offers many queries, but only objects that are plain `Type` (from `getFloatTy`, `getDoubleTy`, `getVoidTy` and so on) can call all of them. Subclass objects only have the methods they define themselves; see the [note on inheritance](Core-Classes). For example, `IntegerType` only has `isIntegerTy`, `isStructTy`, `isVoidTy` and `getTypeID`.
 
-// No parameters: void func()
-const noParamType = llvm.FunctionType.get(
-    llvm.Type.getVoidTy(context),
-    [],
-    false
-);
-`
+**`getTypeID()` works on every type**, so it is the safest way to branch on a type:
 
-## Type Queries
-
-**Type Identification Methods:**
-
-`js
-// Check type category
-type.isVoidTy()           // Check if void
-type.isIntegerTy()        // Check if any integer
-type.isIntegerTy(32)      // Check if i32
-type.isFloatingPointTy()  // Check if any float
-type.isPointerTy()        // Check if pointer
-type.isOpaquePointerTy()  // Check if opaque pointer
-type.isStructTy()         // Check if struct
-type.isArrayTy()          // Check if array
-type.isFunctionTy()       // Check if function
-type.isVectorTy()         // Check if vector
-
-// Type properties
-type.getTypeID()          // Get type ID
-type.getPrimitiveSizeInBits()  // Get size in bits
-type.isFirstClassType()   // Can be used as value
-type.isAggregateType()    // Is aggregate (struct/array)
-`
-
-**Type ID Constants:**
-
-`js
-llvm.Type.TypeID.VoidTyID
-llvm.Type.TypeID.IntegerTyID
-llvm.Type.TypeID.FloatTyID
-llvm.Type.TypeID.DoubleTyID
-llvm.Type.TypeID.PointerTyID
-llvm.Type.TypeID.StructTyID
-llvm.Type.TypeID.ArrayTyID
-llvm.Type.TypeID.FunctionTyID
-llvm.Type.TypeID.FixedVectorTyID
-llvm.Type.TypeID.ScalableVectorTyID
-// ... and more
-`
-
-## Type Comparisons
-
-`js
-// Check if two types are the same
-if (llvm.Type.isSameType(type1, type2)) {
-    console.log('Types are identical');
+```js
+function describe(type) {
+    switch (type.getTypeID()) {
+        case llvm.Type.TypeID.IntegerTyID: return 'integer';
+        case llvm.Type.TypeID.FloatTyID:
+        case llvm.Type.TypeID.DoubleTyID:  return 'floating point';
+        case llvm.Type.TypeID.PointerTyID: return 'pointer';
+        case llvm.Type.TypeID.StructTyID:  return 'struct';
+        case llvm.Type.TypeID.ArrayTyID:   return 'array';
+        case llvm.Type.TypeID.FunctionTyID: return 'function';
+        case llvm.Type.TypeID.VoidTyID:    return 'void';
+        default: return 'other';
+    }
 }
-`
+```
+
+`llvm.Type.TypeID` contains `HalfTyID`, `BFloatTyID`, `FloatTyID`, `DoubleTyID`, `X86_FP80TyID`, `FP128TyID`, `PPC_FP128TyID`, `VoidTyID`, `LabelTyID`, `MetadataTyID`, `TokenTyID`, `IntegerTyID`, `FunctionTyID`, `PointerTyID`, `StructTyID`, `ArrayTyID`, `FixedVectorTyID` and `ScalableVectorTyID`.
+
+Queries available on a plain `Type`:
+
+| Category | Methods |
+|---|---|
+| Kind | `isVoidTy`, `isIntegerTy(bits?)`, `isFloatingPointTy`, `isPointerTy`, `isStructTy`, `isArrayTy`, `isVectorTy`, `isFunctionTy`, `isLabelTy`, `isMetadataTy`, `isTokenTy` |
+| Float kind | `isHalfTy`, `isBFloatTy`, `isFloatTy`, `isDoubleTy`, `isX86_FP80Ty`, `isFP128Ty`, `isPPC_FP128Ty` |
+| Properties | `isFirstClassType`, `isSingleValueType`, `isAggregateType`, `isEmptyTy`, `getPrimitiveSizeInBits` |
+
+To compare two types, use `llvm.Type.isSameType(a, b)`. Because types are unique within a context, this is an identity check.
 
 ## DataLayout
 
-Describes how data types are laid out in memory.
+A `DataLayout` describes the sizes and alignments used by a target. Get the right one from the target machine (`targetMachine.createDataLayout()`, see [Code Generation](Code-Generation)) or build it from a string:
 
-`js
-const layout = new llvm.DataLayout(
-    'e-m:e-i64:64-f80:128-n8:16:32:64-S128'
-);
+```js
+const dl = new llvm.DataLayout('e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128');
 
-// Get type size
-const i32Size = layout.getTypeAllocSize(llvm.Type.getInt32Ty(context));
-console.log(i32Size);  // 4 bytes
+dl.getTypeAllocSize(builder.getInt32Ty());   // 4
+dl.getStringRepresentation();                // the string above
+mod.setDataLayout(dl);
+```
 
-// String representation
-console.log(layout.getStringRepresentation());
-`
+`getTypeAllocSize` works for every type, including structs, so it is also the way to get the size of an `IntegerType` or `StructType`.
 
-**DataLayout String Format:**
+Common parts of a layout string:
 
-- e - little endian
-- E - big endian
-- m:e - name mangling (ELF)
-- i64:64 - 64-bit integers aligned to 64 bits
-- 80:128 - 80-bit floats aligned to 128 bits
-- 
-8:16:32:64 - native integer widths
-- S128 - stack alignment
+| Part | Meaning |
+|---|---|
+| `e` / `E` | Little-endian / big-endian |
+| `m:e` | ELF name mangling (`m:o` for Mach-O, `m:w` for Windows COFF) |
+| `p:64:64` | Pointer size and alignment in bits |
+| `i64:64` | 64-bit integers are 64-bit aligned |
+| `f80:128` | `x86_fp80` is 128-bit aligned |
+| `n8:16:32:64` | Native integer widths |
+| `S128` | Natural stack alignment of 128 bits |
 
-## Example: Complex Type Definition
+The full grammar is in the [LLVM Language Reference](https://llvm.org/docs/LangRef.html#data-layout).
 
-`js
-// Define: { i32, { double, i32 }, i8[256] }
-const innerStruct = llvm.StructType.create(
-    context,
-    [
-        llvm.Type.getDoubleTy(context),
-        llvm.Type.getInt32Ty(context)
-    ],
-    'Inner'
-);
+## Example: nested aggregate
 
-const arrayType = llvm.ArrayType.get(
-    llvm.Type.getInt8Ty(context),
-    256
-);
+```js
+// %Outer = type { i32, %Inner, [256 x i8] }
+// %Inner = type { double, i32 }
+const inner = llvm.StructType.create(context, [builder.getDoubleTy(), builder.getInt32Ty()], 'Inner');
+const buffer = llvm.ArrayType.get(builder.getInt8Ty(), 256);
+const outer = llvm.StructType.create(context, [builder.getInt32Ty(), inner, buffer], 'Outer');
 
-const outerStruct = llvm.StructType.create(
-    context,
-    [
-        llvm.Type.getInt32Ty(context),
-        innerStruct,
-        arrayType
-    ],
-    'Outer'
-);
+const dl = new llvm.DataLayout('e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128');
+console.log(dl.getTypeAllocSize(outer));  // 280
+```
 
-// Get size
-const dataLayout = new llvm.DataLayout('e-m:e-i64:64-f80:128-n8:16:32:64-S128');
-const size = dataLayout.getTypeAllocSize(outerStruct);
-console.log('Size of Outer struct:', size, 'bytes');
-`
+## Next steps
 
-## Next Steps
-
-- Learn about [Values & Constants](Values-Constants) to work with typed values
-- Review [Instructions](Instructions) for type usage in instructions
-- Check [Core Classes](Core-Classes) for more context on types
-
+- [Values & Constants](Values-Constants): creating values of these types
+- [Instructions](Instructions): load, store, GEP and casts

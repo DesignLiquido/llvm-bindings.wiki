@@ -1,386 +1,193 @@
 ﻿# Values & Constants
 
-Values and Constants are the fundamental data elements in LLVM IR.
+Everything that can be an operand is a `Value`: function arguments, instruction results, constants, globals, functions and basic blocks.
 
-## Value Hierarchy
-
-`
-Value (abstract)
+```
+Value
 ├── Argument
-├── Instruction
-│   ├── BinaryOperator
-│   ├── LoadInst
-│   ├── StoreInst
-│   ├── CallInst
-│   └── ...
-├── Constant
-│   ├── ConstantInt
-│   ├── ConstantFP
-│   ├── ConstantArray
-│   ├── ConstantStruct
-│   ├── ConstantPointerNull
-│   ├── UndefValue
-│   ├── GlobalValue
-│   │   ├── GlobalVariable
-│   │   └── Function
-│   └── ...
-└── BasicBlock
-`
+├── BasicBlock
+└── User
+    ├── Instruction          (AllocaInst, LoadInst, CallInst, PHINode, ...)
+    └── Constant
+        ├── ConstantInt, ConstantFP
+        ├── ConstantArray, ConstantStruct, ConstantDataArray
+        ├── ConstantPointerNull, UndefValue, ConstantExpr
+        └── GlobalValue
+            └── GlobalObject
+                ├── GlobalVariable
+                └── Function
+```
 
 ## Value
 
-Base class for all values in LLVM.
+`Value` declares `getType`, `hasName`, `getName`, `setName`, `deleteValue`, `replaceAllUsesWith`, `use_empty` and `user_empty`. Because of the [inheritance limitation](Core-Classes), only `getType()` works on most objects: almost every class re-declares it. The others throw `TypeError: Illegal invocation` on instructions, constants and functions. In practice:
 
-**Methods:**
+- **Name values when you create them.** Every `Create*` method takes an optional `name` as its last argument: `builder.CreateAdd(a, b, 'sum')` gives `%sum`.
+- **Name arguments with `setName`.** `Argument` re-declares it: `fn.getArg(0).setName('x')`.
+- **Keep your own maps** (for example, variable name to `alloca`) instead of reading names back from LLVM.
 
-| Method | Description |
-|--------|-------------|
-| getType() | Get the value's type |
-| hasName() | Check if value has a name |
-| getName() | Get the value's name |
-| setName(name) | Set the value's name |
-| deleteValue() | Delete this value |
-| eplaceAllUsesWith(newVal) | Replace all uses with another value |
-| use_empty() | Check if value has no uses |
-| user_empty() | Check if no other values use this |
+```js
+const sum = builder.CreateAdd(a, b, 'sum');
+sum.getType().isIntegerTy(32);   // true
+```
 
-**Example:**
-
-`js
-const value = builder.CreateAdd(a, b);
-value.setName('sum');
-console.log(value.getName());  // 'sum'
-console.log(value.getType());  // i32 (if a and b are i32)
-`
+When both operands are constants, `IRBuilder` folds the operation, so `builder.CreateAdd(builder.getInt32(2), builder.getInt32(3))` returns the `ConstantInt` 5 and emits no instruction.
 
 ## Constant
 
-Base class for compile-time constant values.
+```js
+llvm.Constant.getNullValue(type);     // 0, 0.0, null, or zeroinitializer for aggregates
+llvm.Constant.getAllOnesValue(type);  // -1 for integers (all bits set)
+```
 
-**Methods:**
-
-`js
-// Create null constant (zero-initialized)
-const nullVal = llvm.Constant.getNullValue(type);
-
-// Create all-ones constant
-const onesVal = llvm.Constant.getAllOnesValue(type);
-
-// Check constant values
-if (constant.isNullValue()) { }
-if (constant.isOneValue()) { }
-if (constant.isAllOnesValue()) { }
-`
+`getNullValue` is the simplest way to zero-initialize a global of any type, structs and arrays included.
 
 ## ConstantInt
 
-Integer constant values.
+```js
+const i32 = builder.getInt32Ty();
 
-**Creation:**
+const a = llvm.ConstantInt.get(i32, 42);
+const b = llvm.ConstantInt.get(i32, -10, true);              // isSigned = true
+const c = llvm.ConstantInt.get(i32, new llvm.APInt(32, 42));
+const d = llvm.ConstantInt.get(context, new llvm.APInt(64, 9007199254740993n)); // i64 from a BigInt
 
-`js
-// From APInt
-const apInt = new llvm.APInt(32, 42);
-const constInt = llvm.ConstantInt.get(i32Type, apInt);
+const yes = llvm.ConstantInt.getTrue(context);   // i1 true
+const no = llvm.ConstantInt.getFalse(context);   // i1 false
 
-// From number
-const constInt = llvm.ConstantInt.get(i32Type, 42);
-const constInt = llvm.ConstantInt.get(i32Type, -10, true);  // signed
+// Shortcuts through IRBuilder
+builder.getInt1(true);
+builder.getInt8(7);
+builder.getInt16(1000);
+builder.getInt32(42);
+builder.getInt64(42);
+builder.getIntN(24, 100);   // i24 100
+```
 
-// From context
-const constInt = llvm.ConstantInt.get(context, apInt);
-
-// Boolean constants
-const trueConst = llvm.ConstantInt.getTrue(context);
-const falseConst = llvm.ConstantInt.getFalse(context);
-
-// Via IRBuilder
-const constInt = builder.getInt32(42);
-const constInt = builder.getInt64(1000);
-`
-
-**Large Integer Support (BigInt):**
-
-`js
-// Create 64-bit int from bigint
-const apInt = new llvm.APInt(64, 9007199254740993n);
-const constInt = llvm.ConstantInt.get(context, apInt);
-`
+JavaScript numbers are exact only up to `Number.MAX_SAFE_INTEGER` (2^53 − 1). For larger 64-bit values, pass a `BigInt` through `APInt`.
 
 ## ConstantFP
 
-Floating point constant values.
+```js
+const f64 = builder.getDoubleTy();
 
-**Creation:**
+llvm.ConstantFP.get(f64, 3.14);
+llvm.ConstantFP.get(builder.getFloatTy(), '1.5');        // parsed from a string
+llvm.ConstantFP.get(f64, new llvm.APFloat(2.71));
+llvm.ConstantFP.get(context, new llvm.APFloat(2.71));   // double
+llvm.ConstantFP.getNaN(f64);
+```
 
-`js
-// From number
-const constFP = llvm.ConstantFP.get(doubleType, 3.14);
+## Aggregate constants
 
-// From string
-const constFP = llvm.ConstantFP.get(floatType, '1.5');
+```js
+const i32 = builder.getInt32Ty();
+const f64 = builder.getDoubleTy();
 
-// From APFloat
-const apFloat = new llvm.APFloat(2.71);
-const constFP = llvm.ConstantFP.get(doubleType, apFloat);
-const constFP = llvm.ConstantFP.get(context, apFloat);
+// [3 x i32] [i32 1, i32 2, i32 3]
+const arrType = llvm.ArrayType.get(i32, 3);
+const arr = llvm.ConstantArray.get(arrType, [builder.getInt32(1), builder.getInt32(2), builder.getInt32(3)]);
 
-// NaN and Infinity
-const nanVal = llvm.ConstantFP.getNaN(doubleType);
-`
+// %S { i32 42, double 3.14 }
+const structType = llvm.StructType.create(context, [i32, f64], 'S');
+const s = llvm.ConstantStruct.get(structType, [builder.getInt32(42), llvm.ConstantFP.get(f64, 3.14)]);
 
-## ConstantArray
+// c"Hello\00"  ([6 x i8]); pass false as the third argument to leave out the terminating zero
+const str = llvm.ConstantDataArray.getString(context, 'Hello');
+```
 
-Array constant values.
+`llvm.ConstantDataArray.get(context, numbers)` always creates an **`i64`** array (`[N x i64]`). For other element types, use `ConstantArray.get` with constants of the type you need.
 
-`js
-// Create constant array
-const elements = [
-    builder.getInt32(1),
-    builder.getInt32(2),
-    builder.getInt32(3)
-];
-const arrayType = llvm.ArrayType.get(llvm.Type.getInt32Ty(context), 3);
-const arrayConst = llvm.ConstantArray.get(arrayType, elements);
-`
+## Other constants
 
-## ConstantDataArray
+```js
+llvm.ConstantPointerNull.get(builder.getPtrTy());               // ptr null
+llvm.UndefValue.get(builder.getInt32Ty());                      // i32 undef
+llvm.ConstantExpr.getBitCast(builder.getInt32(1), builder.getFloatTy()); // reinterpret bits
+```
 
-Efficient constant arrays (used internally for performance).
+## APInt and APFloat
 
-`js
-// Create from byte array
-const bytes = [65, 66, 67];  // 'ABC'
-const dataArray = llvm.ConstantDataArray.get(context, bytes);
+```js
+new llvm.APInt(32, 42);            // unsigned
+new llvm.APInt(64, -10, true);     // signed
+new llvm.APInt(64, 2n ** 63n);     // BigInt
 
-// Create string constant
-const stringConst = llvm.ConstantDataArray.getString(context, 'Hello');
-const stringWithNull = llvm.ConstantDataArray.getString(context, 'Hello', true);
-`
+new llvm.APFloat(3.14);            // double precision
+```
 
-## ConstantStruct
+A `BigInt` passed to `APInt` must fit in 64 bits. Larger values throw `BigInt value does not fit in a 64-bit unsigned integer`, even when `numBits` is 128.
 
-Struct constant values.
+## Global variables
 
-`js
-// Create struct constant
-const elements = [
-    builder.getInt32(42),
-    llvm.ConstantFP.get(doubleType, 3.14)
-];
-const structConst = llvm.ConstantStruct.get(structType, elements);
-`
-
-## ConstantPointerNull
-
-Null pointer constant.
-
-`js
-const ptrType = llvm.PointerType.getUnqual(context);
-const nullPtr = llvm.ConstantPointerNull.get(ptrType);
-`
-
-## ConstantExpr
-
-Compile-time constant expressions.
-
-`js
-// Bitcast at compile time
-const bitCastExpr = llvm.ConstantExpr.getBitCast(constant, destType);
-`
-
-## UndefValue
-
-Undefined value (can be optimized away).
-
-`js
-const undef = llvm.UndefValue.get(type);
-`
-
-## GlobalVariable
-
-Module-level variable.
-
-**Creation:**
-
-`js
-// Create new global
-const globalVar = new llvm.GlobalVariable(
-    type,                                      // type
-    true,                                      // isConstant
-    llvm.GlobalValue.LinkageTypes.PrivateLinkage,
-    initializer,                               // Can be null
-    'global_name'
-);
-
-// Or with module
-const globalVar = new llvm.GlobalVariable(
-    module,
-    type,
-    true,
+```js
+// @counter = global i32 0
+const counter = new llvm.GlobalVariable(
+    mod,
+    builder.getInt32Ty(),
+    false,                                         // isConstant
     llvm.GlobalValue.LinkageTypes.ExternalLinkage,
-    initializer,
-    'global_name'
+    builder.getInt32(0),                           // initializer
+    'counter'
 );
 
-// Get or insert global
-const existing = module.getGlobalVariable('global_name');
-`
-
-**Methods:**
-
-`js
-globalVar.setInitializer(value);
-globalVar.removeFromParent();
-globalVar.eraseFromParent();
-globalVar.addDebugInfo(diGlobalVarExpr);
-`
-
-**Example:**
-
-`js
-// Create global constant
-const arrayType = llvm.ArrayType.get(llvm.Type.getInt32Ty(context), 3);
-const initVal = llvm.ConstantDataArray.get(context, [1, 2, 3]);
-
-const globalConst = new llvm.GlobalVariable(
-    arrayType,
-    true,  // isConstant
-    llvm.GlobalValue.LinkageTypes.InternalLinkage,
-    initVal,
-    'my_data'
-);
-`
-
-## Argument
-
-Function parameter.
-
-**Creation (automatic):**
-
-`js
-// Arguments are created when function is created
-const arg0 = function.getArg(0);
-const arg1 = function.getArg(1);
-`
-
-**Methods:**
-
-`js
-arg.setName('x');
-const parentFunc = arg.getParent();
-const argNumber = arg.getArgNo();
-`
-
-## APInt
-
-Arbitrary Precision Integer.
-
-**Creation:**
-
-`js
-// From unsigned value
-const apInt = new llvm.APInt(32, 42);
-
-// From signed value
-const apInt = new llvm.APInt(64, -10, true);
-
-// From bigint (for values > Number.MAX_SAFE_INTEGER)
-const apInt = new llvm.APInt(128, 123456789123456789n);
-`
-
-## APFloat
-
-Arbitrary Precision Float.
-
-**Creation:**
-
-`js
-const apFloat = new llvm.APFloat(3.14);
-const apFloat = new llvm.APFloat(2.71828);
-`
-
-## Type Convenience Methods
-
-**Using IRBuilder:**
-
-`js
-const builder = new llvm.IRBuilder(context);
-
-// Get constants
-const c0 = builder.getInt1(false);
-const c1 = builder.getInt1(true);
-const c8 = builder.getInt8(42);
-const c16 = builder.getInt16(1000);
-const c32 = builder.getInt32(42);
-const c64 = builder.getInt64(9007199254740992);
-
-// Get specific widths
-const cN = builder.getIntN(256, 100);
-`
-
-## Working with Global Strings
-
-`js
-// Create global string constant
-const stringVal = builder.CreateGlobalString('Hello World', 'str');
-
-// Create global string pointer
-const stringPtr = builder.CreateGlobalStringPtr('Hello', 'msg');
-`
-
-## Visibility and Linkage
-
-**Global Value Visibility:**
-
-`js
-llvm.GlobalValue.VisibilityTypes.DefaultVisibility    // Default
-llvm.GlobalValue.VisibilityTypes.HiddenVisibility     // Hidden
-llvm.GlobalValue.VisibilityTypes.ProtectedVisibility  // Protected
-`
-
-**Global Value Linkage:**
-
-`js
-llvm.GlobalValue.LinkageTypes.ExternalLinkage
-llvm.GlobalValue.LinkageTypes.AvailableExternallyLinkage
-llvm.GlobalValue.LinkageTypes.LinkOnceAnyLinkage
-llvm.GlobalValue.LinkageTypes.LinkOnceODRLinkage
-llvm.GlobalValue.LinkageTypes.WeakAnyLinkage
-llvm.GlobalValue.LinkageTypes.WeakODRLinkage
-llvm.GlobalValue.LinkageTypes.AppendingLinkage
-llvm.GlobalValue.LinkageTypes.InternalLinkage
-llvm.GlobalValue.LinkageTypes.PrivateLinkage
-llvm.GlobalValue.LinkageTypes.ExternalWeakLinkage
-llvm.GlobalValue.LinkageTypes.CommonLinkage
-`
-
-## Example: Building a Complex Constant
-
-`js
-// Create: { 42, [3 x double] }
-const arrayType = llvm.ArrayType.get(llvm.Type.getDoubleTy(context), 3);
-const arrayVal = llvm.ConstantArray.get(arrayType, [
-    llvm.ConstantFP.get(llvm.Type.getDoubleTy(context), 1.1),
-    llvm.ConstantFP.get(llvm.Type.getDoubleTy(context), 2.2),
-    llvm.ConstantFP.get(llvm.Type.getDoubleTy(context), 3.3)
-]);
-
-const structType = llvm.StructType.create(
-    context,
-    [llvm.Type.getInt32Ty(context), arrayType],
-    'ComplexValue'
+// @table = internal constant [3 x i32] [i32 1, i32 2, i32 3]
+const arrType = llvm.ArrayType.get(builder.getInt32Ty(), 3);
+const table = new llvm.GlobalVariable(
+    mod, arrType, true, llvm.GlobalValue.LinkageTypes.InternalLinkage,
+    llvm.ConstantArray.get(arrType, [builder.getInt32(1), builder.getInt32(2), builder.getInt32(3)]),
+    'table'
 );
 
-const structVal = llvm.ConstantStruct.get(structType, [
+// @errno_like = external global i32   (declared here, defined elsewhere)
+new llvm.GlobalVariable(mod, builder.getInt32Ty(), false, llvm.GlobalValue.LinkageTypes.ExternalLinkage, null, 'errno_like');
+```
+
+Always pass the module as the first argument. The constructor without a module creates a global that belongs to no module and never shows up in the output.
+
+A global is a pointer. To read it, load through it with its value type:
+
+```js
+const value = builder.CreateLoad(builder.getInt32Ty(), counter, 'counter.val');
+builder.CreateStore(builder.CreateAdd(value, builder.getInt32(1)), counter);
+```
+
+| Method | Description |
+|---|---|
+| `getType()` | Always `ptr` |
+| `getValueType()` | Type of the stored value |
+| `setInitializer(constant \| null)` | Set or remove the initializer |
+| `removeFromParent()` / `eraseFromParent()` | Detach from the module / detach and delete |
+| `addDebugInfo(diGlobalVarExpr)` | Attach debug info, see [Debug Info](Debug-Info) |
+
+`mod.getGlobalVariable(name)` only finds globals with external linkage. Pass `true` as the second argument to include internal and private ones: `mod.getGlobalVariable('table', true)`.
+
+## Global strings
+
+```js
+// @greeting = private unnamed_addr constant [6 x i8] c"Hello\00"
+const greeting = builder.CreateGlobalString('Hello', 'greeting', 0, mod);
+```
+
+The result is a `GlobalVariable`, so it is already a `ptr` and can be passed straight to functions like `puts` or `printf`. `CreateGlobalStringPtr` does the same thing and is kept for older code. Both need an insertion point, or the module as the fourth argument.
+
+## Example: constant struct with a nested array
+
+```js
+// @data = private constant %Record { i32 42, [3 x double] [1.1, 2.2, 3.3] }
+const f64 = builder.getDoubleTy();
+const arrType = llvm.ArrayType.get(f64, 3);
+const recordType = llvm.StructType.create(context, [builder.getInt32Ty(), arrType], 'Record');
+
+const init = llvm.ConstantStruct.get(recordType, [
     builder.getInt32(42),
-    arrayVal
+    llvm.ConstantArray.get(arrType, [1.1, 2.2, 3.3].map((x) => llvm.ConstantFP.get(f64, x))),
 ]);
-`
 
-## Next Steps
+new llvm.GlobalVariable(mod, recordType, true, llvm.GlobalValue.LinkageTypes.PrivateLinkage, init, 'data');
+```
 
-- Learn about [Instructions](Instructions) for computed values
-- Review [Core Classes](Core-Classes) for context usage
-- Check [Debug Info](Debug-Info) for metadata on values
+## Next steps
 
+- [Instructions](Instructions): computing values at run time
+- [Types](Types): the types used above
