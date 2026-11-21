@@ -4,7 +4,7 @@ This guide shows you how to get started with llvm-bindings through practical exa
 
 ## Installation
 
-`javascript
+`js
 // Install via npm or yarn
 npm install @designliquido/llvm-bindings
 // or
@@ -13,7 +13,7 @@ yarn add @designliquido/llvm-bindings
 
 ## Basic Setup
 
-`javascript
+`js
 import llvm from 'llvm-bindings';
 
 // Create an LLVM context and module
@@ -28,7 +28,7 @@ const builder = new llvm.IRBuilder(context);
 
 Create a function that adds two integers:
 
-`javascript
+`js
 import llvm from 'llvm-bindings';
 
 const context = new llvm.LLVMContext();
@@ -83,7 +83,7 @@ entry:
 
 ## Example 2: Create a Conditional Branch
 
-`javascript
+`js
 // Function signature: void conditional(i32)
 const voidType = llvm.Type.getVoidTy(context);
 const i32Type = llvm.Type.getInt32Ty(context);
@@ -130,7 +130,7 @@ console.log(module.print());
 
 ## Example 3: Work with Structs
 
-`javascript
+`js
 // Create a struct type: { i32, double }
 const structType = llvm.StructType.create(
     context,
@@ -165,7 +165,7 @@ builder.CreateRet(xValue);
 
 ### Creating Constants
 
-`javascript
+`js
 // Integer constants
 const i32_5 = builder.getInt32(5);
 const i64_100 = builder.getInt64(100);
@@ -183,7 +183,7 @@ const nullPtr = llvm.ConstantPointerNull.get(
 
 ### Memory Operations
 
-`javascript
+`js
 // Allocate memory
 const ptr = builder.CreateAlloca(llvm.Type.getInt32Ty(context));
 
@@ -197,7 +197,7 @@ const loaded = builder.CreateLoad(llvm.Type.getInt32Ty(context), ptr);
 
 ### Type Conversions
 
-`javascript
+`js
 // Convert i32 to i64 (sign extension)
 const i32Val = builder.getInt32(10);
 const i64Val = builder.CreateSExt(i32Val, llvm.Type.getInt64Ty(context));
@@ -217,7 +217,7 @@ const bitCasted = builder.CreateBitCast(ptrVal, llvm.Type.getInt64Ty(context));
 
 Always verify your generated IR:
 
-`javascript
+`js
 // Verify function
 if (llvm.verifyFunction(func)) {
     console.error('Function verification failed');
@@ -235,3 +235,4 @@ if (llvm.verifyModule(module)) {
 - Check [Instructions](Instructions) for all available IR instructions
 - Read about [Code Generation](Code-Generation) to compile your IR to native code
 - Review [Debug Info](Debug-Info) to add debugging capabilities
+

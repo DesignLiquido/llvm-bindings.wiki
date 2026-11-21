@@ -14,7 +14,7 @@ Code generation involves three main steps:
 
 Initialize target information before creating TargetMachine:
 
-`javascript
+`js
 import llvm from 'llvm-bindings';
 
 // Initialize all targets
@@ -32,7 +32,7 @@ llvm.InitializeNativeTargetAsmPrinter();
 
 Look up compilation targets:
 
-`javascript
+`js
 const target = llvm.TargetRegistry.lookupTarget('x86_64');
 if (!target) {
     console.error('Target not found');
@@ -58,7 +58,7 @@ Represents a compilation target.
 
 **Creation:**
 
-`javascript
+`js
 const target = llvm.TargetRegistry.lookupTarget('x86_64');
 
 // Minimal configuration
@@ -90,7 +90,7 @@ const machine = target.createTargetMachine(
 
 **Methods:**
 
-`javascript
+`js
 // Get data layout for target
 const dataLayout = machine.createDataLayout();
 module.setDataLayout(dataLayout);
@@ -106,7 +106,7 @@ const buffer = machine.emitToBuffer(module, llvm.CodeGenFileType.Object);
 
 Controls how code addresses are resolved:
 
-`javascript
+`js
 llvm.Reloc.Static          // No relocation (position-independent not required)
 llvm.Reloc.PIC_            // Position-independent code
 llvm.Reloc.DynamicNoPIC    // Dynamic linking without PIC
@@ -119,7 +119,7 @@ llvm.Reloc.ROPI_RWPI      // Combined ROPI and RWPI
 
 Defines assumptions about code and data size:
 
-`javascript
+`js
 llvm.CodeModel.Tiny        // Code is very small (<= 1 KB)
 llvm.CodeModel.Small       // Code and data fit in 2 GB (default)
 llvm.CodeModel.Kernel      // Kernel mode (address space limitations)
@@ -129,7 +129,7 @@ llvm.CodeModel.Large       // Large code and data size (no assumptions)
 
 ## Optimization Levels
 
-`javascript
+`js
 llvm.CodeGenOpt.None       // -O0: No optimization
 llvm.CodeGenOpt.Less       // -O1: Light optimization
 llvm.CodeGenOpt.Default    // -O2: Balanced optimization
@@ -138,7 +138,7 @@ llvm.CodeGenOpt.Aggressive // -O3: Maximum optimization
 
 ## Code Generation File Types
 
-`javascript
+`js
 llvm.CodeGenFileType.Assembly  // .s assembly file
 llvm.CodeGenFileType.Object    // .o object file
 llvm.CodeGenFileType.Null      // No output
@@ -146,7 +146,7 @@ llvm.CodeGenFileType.Null      // No output
 
 ## Complete Example: Compile to Object File
 
-`javascript
+`js
 import llvm from 'llvm-bindings';
 import { writeFileSync } from 'fs';
 
@@ -210,7 +210,7 @@ Optimize and analyze code with passes.
 
 Control optimization pipeline:
 
-`javascript
+`js
 llvm.OptimizationLevel.O0   // No optimization
 llvm.OptimizationLevel.O1   // Light optimization
 llvm.OptimizationLevel.O2   // Balanced optimization
@@ -223,7 +223,7 @@ llvm.OptimizationLevel.Oz   // Minimize size (runs O2 pipeline + minsize attribu
 
 Run module-level passes:
 
-`javascript
+`js
 // Create with optimization level
 const mpm = new llvm.ModulePassManager(llvm.OptimizationLevel.O2);
 
@@ -238,7 +238,7 @@ mpm.run(module);
 
 Run function-level passes:
 
-`javascript
+`js
 const mpm = new llvm.ModulePassManager(llvm.OptimizationLevel.O2);
 
 // Create function pass manager
@@ -261,7 +261,7 @@ mpm.run(module);
 
 ### Available Passes
 
-`javascript
+`js
 // Function-level passes
 fpm.addSROAPass()              // Scalar Replacement of Aggregates
 fpm.addEarlyCSEPass()          // Early Common Subexpression Elimination
@@ -272,7 +272,7 @@ fpm.addInstCombinePass()       // Instruction Combining
 
 For Link-Time Optimization:
 
-`javascript
+`js
 llvm.ThinOrFullLTOPhase.None                // No LTO
 llvm.ThinOrFullLTOPhase.ThinLTOPreLink      // Thin LTO pre-link
 llvm.ThinOrFullLTOPhase.ThinLTOPostLink     // Thin LTO post-link
@@ -282,7 +282,7 @@ llvm.ThinOrFullLTOPhase.FullLTOPostLink     // Full LTO post-link
 
 ## Example: Optimize Before Compilation
 
-`javascript
+`js
 import llvm from 'llvm-bindings';
 
 // ... (create module with code) ...
@@ -324,7 +324,7 @@ machine.emitToFile(module, 'optimized.o', llvm.CodeGenFileType.Object);
 
 Specify how functions pass arguments:
 
-`javascript
+`js
 llvm.CallingConv.C             // C calling convention
 llvm.CallingConv.Fast          // Fast calling convention
 llvm.CallingConv.Cold          // Cold (rarely executed)
@@ -339,7 +339,7 @@ llvm.CallingConv.Win64         // Windows x64
 
 **Usage:**
 
-`javascript
+`js
 func.setCallingConv(llvm.CallingConv.Fast);
 const cc = func.getCallingConv();
 `
@@ -349,3 +349,4 @@ const cc = func.getCallingConv();
 - Learn about [Pass managers and optimization strategies](https://llvm.org/docs/Passes/)
 - Read LLVM's [code generation documentation](https://llvm.org/docs/CodeGenerator/)
 - Check out the [Quick Start](Quick-Start) for practical examples
+

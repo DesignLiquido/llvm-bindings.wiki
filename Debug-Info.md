@@ -12,7 +12,7 @@ Main interface for creating debug metadata.
 
 **Construction:**
 
-`javascript
+`js
 const diBuilder = new llvm.DIBuilder(module);
 `
 
@@ -22,7 +22,7 @@ Represents a source file.
 
 **Creation:**
 
-`javascript
+`js
 const diFile = diBuilder.createFile('main.c', '/path/to/project');
 `
 
@@ -32,7 +32,7 @@ Represents the compilation context (whole file).
 
 **Creation:**
 
-`javascript
+`js
 const compileUnit = diBuilder.createCompileUnit(
     llvm.dwarf.SourceLanguage.DW_LANG_C,  // Language
     diFile,                                 // File
@@ -45,7 +45,7 @@ const compileUnit = diBuilder.createCompileUnit(
 
 ## Supported Languages
 
-`javascript
+`js
 llvm.dwarf.SourceLanguage.DW_LANG_C
 llvm.dwarf.SourceLanguage.DW_LANG_C_plus_plus
 llvm.dwarf.SourceLanguage.DW_LANG_C99
@@ -65,7 +65,7 @@ Represents a basic type (int, float, etc.).
 
 **Creation:**
 
-`javascript
+`js
 // int
 const intType = diBuilder.createBasicType(
     'int',
@@ -97,7 +97,7 @@ const boolType = diBuilder.createBasicType(
 
 **Type Encodings:**
 
-`javascript
+`js
 llvm.dwarf.TypeKind.DW_ATE_address
 llvm.dwarf.TypeKind.DW_ATE_boolean
 llvm.dwarf.TypeKind.DW_ATE_complex_float
@@ -115,7 +115,7 @@ Represents a function/subroutine type.
 
 **Creation:**
 
-`javascript
+`js
 const intType = diBuilder.createBasicType('int', 32, llvm.dwarf.TypeKind.DW_ATE_signed);
 
 const paramTypes = diBuilder.getOrCreateTypeArray([
@@ -132,7 +132,7 @@ Represents a function definition.
 
 **Creation:**
 
-`javascript
+`js
 const subprogram = diBuilder.createFunction(
     compileUnit,                                    // Scope
     'add',                                          // Name
@@ -151,7 +151,7 @@ llvmFunction.setSubprogram(subprogram);
 
 **DIFlags:**
 
-`javascript
+`js
 llvm.DINode.DIFlags.FlagZero
 llvm.DINode.DIFlags.FlagPrivate
 llvm.DINode.DIFlags.FlagProtected
@@ -166,7 +166,7 @@ llvm.DINode.DIFlags.FlagVirtual
 
 **DISubprogram Flags:**
 
-`javascript
+`js
 llvm.DISubprogram.DISPFlags.SPFlagZero
 llvm.DISubprogram.DISPFlags.SPFlagDefinition
 llvm.DISubprogram.DISPFlags.SPFlagOptimized
@@ -182,7 +182,7 @@ Source location (file, line, column).
 
 **Creation:**
 
-`javascript
+`js
 const location = llvm.DILocation.get(context, 42, 5, diScope);
 // file line 42, column 5 in given scope
 `
@@ -193,7 +193,7 @@ Represents a local variable (parameter or auto variable).
 
 **Parameter Variable:**
 
-`javascript
+`js
 const paramVar = diBuilder.createParameterVariable(
     subprogram,              // Scope (function)
     'x',                     // Name
@@ -207,7 +207,7 @@ const paramVar = diBuilder.createParameterVariable(
 
 **Auto Variable:**
 
-`javascript
+`js
 const localVar = diBuilder.createAutoVariable(
     subprogram,              // Scope
     'sum',                   // Name
@@ -224,7 +224,7 @@ Describes how to compute a value from a location.
 
 **Creation:**
 
-`javascript
+`js
 const expr = diBuilder.createExpression();
 // Use for simple dbg_declare/dbg_value with no transformation
 `
@@ -235,7 +235,7 @@ const expr = diBuilder.createExpression();
 
 Declare a local variable at a memory location:
 
-`javascript
+`js
 const dbgDeclare = diBuilder.insertDeclare(
     alloca,              // Storage location (memory)
     variable,            // DILocalVariable
@@ -258,7 +258,7 @@ const dbgDeclare = diBuilder.insertDeclare(
 
 Assign a value to a debug variable:
 
-`javascript
+`js
 const dbgValue = diBuilder.insertDbgValueIntrinsic(
     value,               // The value being assigned
     variable,            // DILocalVariable
@@ -270,7 +270,7 @@ const dbgValue = diBuilder.insertDbgValueIntrinsic(
 
 ## Complete Debug Example
 
-`javascript
+`js
 import llvm from 'llvm-bindings';
 
 const context = new llvm.LLVMContext();
@@ -376,13 +376,13 @@ console.log(module.print());
 
 **DWARF Version:**
 
-`javascript
+`js
 llvm.dwarf.LLVMConstants.DWARF_VERSION  // Current DWARF version
 `
 
 **LLVM Debug Metadata Version:**
 
-`javascript
+`js
 llvm.LLVMConstants.DEBUG_METADATA_VERSION
 `
 
@@ -391,3 +391,4 @@ llvm.LLVMConstants.DEBUG_METADATA_VERSION
 - Review [Instructions](Instructions) for instruction details
 - Check [Core Classes](Core-Classes) for more context
 - Read [LLVM DWARF documentation](https://llvm.org/docs/SourceLevelDebugging/)
+

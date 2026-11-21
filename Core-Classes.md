@@ -7,7 +7,7 @@ The core classes are the fundamental building blocks of llvm-bindings.
 Represents an LLVM compilation context. All LLVM objects (types, constants, instructions) are created within a context.
 
 **Constructor:**
-`javascript
+`js
 const context = new llvm.LLVMContext();
 `
 
@@ -21,7 +21,7 @@ const context = new llvm.LLVMContext();
 Represents a compilation unit containing functions, global variables, and metadata.
 
 **Constructor:**
-`javascript
+`js
 const module = new llvm.Module(moduleID, context);
 `
 
@@ -44,7 +44,7 @@ const module = new llvm.Module(moduleID, context);
 | print() | Get IR as string |
 
 **Example:**
-`javascript
+`js
 const module = new llvm.Module('my_program', context);
 module.setDataLayout('e-m:e-i64:64-f80:128-n8:16:32:64-S128');
 module.setTargetTriple('x86_64-unknown-linux-gnu');
@@ -55,7 +55,7 @@ module.setTargetTriple('x86_64-unknown-linux-gnu');
 Constructs LLVM IR instructions. It maintains an insertion point and simplifies instruction creation.
 
 **Constructors:**
-`javascript
+`js
 // Create with context
 const builder = new llvm.IRBuilder(context);
 
@@ -79,7 +79,7 @@ const builder = new llvm.IRBuilder(instruction);
 
 **Type Creation Methods:**
 
-`javascript
+`js
 // Integer types
 builder.getInt1Ty()   // i1
 builder.getInt8Ty()   // i8
@@ -102,7 +102,7 @@ builder.getInt8PtrTy()  // ptr (alias for compatibility)
 
 **Constant Creation:**
 
-`javascript
+`js
 builder.getInt1(true)
 builder.getInt32(42)
 builder.getInt64(100)
@@ -119,7 +119,7 @@ Represents a function in LLVM IR.
 
 **Static Methods:**
 
-`javascript
+`js
 const func = llvm.Function.Create(
     functionType,      // FunctionType
     linkage,           // LinkageType (e.g., ExternalLinkage)
@@ -151,7 +151,7 @@ const func = llvm.Function.Create(
 | setPersonalityFn(fn) | Set personality function |
 
 **Example:**
-`javascript
+`js
 // Create function: i32 add(i32, i32)
 const funcType = llvm.FunctionType.get(
     llvm.Type.getInt32Ty(context),
@@ -183,7 +183,7 @@ Represents a basic block - a sequence of instructions with a single entry and ex
 
 **Static Methods:**
 
-`javascript
+`js
 const bb = llvm.BasicBlock.Create(
     context,
     'block_name',      // name
@@ -206,7 +206,7 @@ const bb = llvm.BasicBlock.Create(
 | deleteSelf() | Delete this block |
 
 **Example:**
-`javascript
+`js
 // Create basic blocks
 const entryBB = llvm.BasicBlock.Create(context, 'entry', func);
 const loopBB = llvm.BasicBlock.Create(context, 'loop');
@@ -235,7 +235,7 @@ Represents a function argument.
 | setName(name) | Set argument name |
 
 **Example:**
-`javascript
+`js
 const arg0 = func.getArg(0);
 arg0.setName('x');
 const arg1 = func.getArg(1);
@@ -246,7 +246,7 @@ arg1.setName('y');
 
 Control symbol visibility and linking:
 
-`javascript
+`js
 llvm.GlobalValue.LinkageTypes.ExternalLinkage      // External symbol
 llvm.GlobalValue.LinkageTypes.InternalLinkage      // Internal (static) symbol
 llvm.GlobalValue.LinkageTypes.PrivateLinkage       // Private symbol
@@ -262,3 +262,4 @@ llvm.GlobalValue.LinkageTypes.CommonLinkage        // Common symbol
 - Learn about [Types](Types) for type system details
 - Check [Instructions](Instructions) for instruction creation
 - Review [Values & Constants](Values-Constants) for value types
+

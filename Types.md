@@ -20,7 +20,7 @@ Type
 
 ### Integer Types
 
-`javascript
+`js
 // Create integer types
 const i1 = llvm.Type.getInt1Ty(context);      // 1-bit integer (boolean)
 const i8 = llvm.Type.getInt8Ty(context);      // 8-bit integer
@@ -38,7 +38,7 @@ const i32 = builder.getInt32Ty();
 
 ### Floating Point Types
 
-`javascript
+`js
 const halfTy = llvm.Type.getHalfTy(context);       // half (16-bit)
 const bfloatTy = llvm.Type.getBFloatTy(context);   // bfloat
 const floatTy = llvm.Type.getFloatTy(context);     // float (32-bit)
@@ -49,7 +49,7 @@ const fp128Ty = llvm.Type.getFP128Ty(context);     // 128-bit FP
 
 ### Other Primitive Types
 
-`javascript
+`js
 const voidTy = llvm.Type.getVoidTy(context);
 const labelTy = llvm.Type.getLabelTy(context);
 const metadataTy = llvm.Type.getMetadataTy(context);
@@ -60,7 +60,7 @@ const tokenTy = llvm.Type.getTokenTy(context);
 
 Represents a memory address (opaque in LLVM 15+).
 
-`javascript
+`js
 // Create opaque pointer
 const ptr = llvm.PointerType.get(context, 0);
 const unqualPtr = llvm.PointerType.getUnqual(context);
@@ -79,7 +79,7 @@ if (type.isPointerTy()) {
 
 Opaque pointers in LLVM 15+ don't carry element type information:
 
-`javascript
+`js
 const ptr = llvm.PointerType.get(context, 0);  // Address space 0
 console.log(ptr.isOpaque());                   // true
 `
@@ -88,7 +88,7 @@ console.log(ptr.isOpaque());                   // true
 
 For typed-pointer code (pre-LLVM 15), use compatibility helpers:
 
-`javascript
+`js
 // These still work and return opaque pointers
 const ptr = llvm.PointerType.getUnqual(context);
 const ptr = llvm.Type.getInt8PtrTy(context);
@@ -98,7 +98,7 @@ const ptr = llvm.Type.getInt8PtrTy(context);
 
 Represents a fixed-width integer.
 
-`javascript
+`js
 // Create IntegerType
 const i32 = llvm.IntegerType.get(context, 32);
 
@@ -110,7 +110,7 @@ const bits = i32.isIntegerTy();  // Returns 32
 
 Represents an aggregate type combining multiple fields.
 
-`javascript
+`js
 // Create named struct (initially empty)
 const myStruct = llvm.StructType.create(context, 'MyStruct');
 
@@ -168,7 +168,7 @@ console.log(pointStruct.isLiteral());      // false
 
 Represents a fixed-size array.
 
-`javascript
+`js
 // Create array: [10 x i32]
 const arrayType = llvm.ArrayType.get(
     llvm.Type.getInt32Ty(context),
@@ -184,7 +184,7 @@ console.log(arrayType.getElementType());   // i32
 
 Represents a SIMD vector.
 
-`javascript
+`js
 // Vector types are typically created as:
 // <4 x float> (4 32-bit floats)
 // <8 x i32> (8 32-bit integers)
@@ -197,7 +197,7 @@ Represents a SIMD vector.
 
 Represents a function signature.
 
-`javascript
+`js
 // Create function type: i32 func(i32, i32)
 const returnType = llvm.Type.getInt32Ty(context);
 const paramTypes = [
@@ -221,7 +221,7 @@ const noParamType = llvm.FunctionType.get(
 
 **Type Identification Methods:**
 
-`javascript
+`js
 // Check type category
 type.isVoidTy()           // Check if void
 type.isIntegerTy()        // Check if any integer
@@ -243,7 +243,7 @@ type.isAggregateType()    // Is aggregate (struct/array)
 
 **Type ID Constants:**
 
-`javascript
+`js
 llvm.Type.TypeID.VoidTyID
 llvm.Type.TypeID.IntegerTyID
 llvm.Type.TypeID.FloatTyID
@@ -259,7 +259,7 @@ llvm.Type.TypeID.ScalableVectorTyID
 
 ## Type Comparisons
 
-`javascript
+`js
 // Check if two types are the same
 if (llvm.Type.isSameType(type1, type2)) {
     console.log('Types are identical');
@@ -270,7 +270,7 @@ if (llvm.Type.isSameType(type1, type2)) {
 
 Describes how data types are laid out in memory.
 
-`javascript
+`js
 const layout = new llvm.DataLayout(
     'e-m:e-i64:64-f80:128-n8:16:32:64-S128'
 );
@@ -296,7 +296,7 @@ console.log(layout.getStringRepresentation());
 
 ## Example: Complex Type Definition
 
-`javascript
+`js
 // Define: { i32, { double, i32 }, i8[256] }
 const innerStruct = llvm.StructType.create(
     context,
@@ -333,3 +333,4 @@ console.log('Size of Outer struct:', size, 'bytes');
 - Learn about [Values & Constants](Values-Constants) to work with typed values
 - Review [Instructions](Instructions) for type usage in instructions
 - Check [Core Classes](Core-Classes) for more context on types
+

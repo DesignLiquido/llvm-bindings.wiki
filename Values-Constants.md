@@ -46,7 +46,7 @@ Base class for all values in LLVM.
 
 **Example:**
 
-`javascript
+`js
 const value = builder.CreateAdd(a, b);
 value.setName('sum');
 console.log(value.getName());  // 'sum'
@@ -59,7 +59,7 @@ Base class for compile-time constant values.
 
 **Methods:**
 
-`javascript
+`js
 // Create null constant (zero-initialized)
 const nullVal = llvm.Constant.getNullValue(type);
 
@@ -78,7 +78,7 @@ Integer constant values.
 
 **Creation:**
 
-`javascript
+`js
 // From APInt
 const apInt = new llvm.APInt(32, 42);
 const constInt = llvm.ConstantInt.get(i32Type, apInt);
@@ -101,7 +101,7 @@ const constInt = builder.getInt64(1000);
 
 **Large Integer Support (BigInt):**
 
-`javascript
+`js
 // Create 64-bit int from bigint
 const apInt = new llvm.APInt(64, 9007199254740993n);
 const constInt = llvm.ConstantInt.get(context, apInt);
@@ -113,7 +113,7 @@ Floating point constant values.
 
 **Creation:**
 
-`javascript
+`js
 // From number
 const constFP = llvm.ConstantFP.get(doubleType, 3.14);
 
@@ -133,7 +133,7 @@ const nanVal = llvm.ConstantFP.getNaN(doubleType);
 
 Array constant values.
 
-`javascript
+`js
 // Create constant array
 const elements = [
     builder.getInt32(1),
@@ -148,7 +148,7 @@ const arrayConst = llvm.ConstantArray.get(arrayType, elements);
 
 Efficient constant arrays (used internally for performance).
 
-`javascript
+`js
 // Create from byte array
 const bytes = [65, 66, 67];  // 'ABC'
 const dataArray = llvm.ConstantDataArray.get(context, bytes);
@@ -162,7 +162,7 @@ const stringWithNull = llvm.ConstantDataArray.getString(context, 'Hello', true);
 
 Struct constant values.
 
-`javascript
+`js
 // Create struct constant
 const elements = [
     builder.getInt32(42),
@@ -175,7 +175,7 @@ const structConst = llvm.ConstantStruct.get(structType, elements);
 
 Null pointer constant.
 
-`javascript
+`js
 const ptrType = llvm.PointerType.getUnqual(context);
 const nullPtr = llvm.ConstantPointerNull.get(ptrType);
 `
@@ -184,7 +184,7 @@ const nullPtr = llvm.ConstantPointerNull.get(ptrType);
 
 Compile-time constant expressions.
 
-`javascript
+`js
 // Bitcast at compile time
 const bitCastExpr = llvm.ConstantExpr.getBitCast(constant, destType);
 `
@@ -193,7 +193,7 @@ const bitCastExpr = llvm.ConstantExpr.getBitCast(constant, destType);
 
 Undefined value (can be optimized away).
 
-`javascript
+`js
 const undef = llvm.UndefValue.get(type);
 `
 
@@ -203,7 +203,7 @@ Module-level variable.
 
 **Creation:**
 
-`javascript
+`js
 // Create new global
 const globalVar = new llvm.GlobalVariable(
     type,                                      // type
@@ -229,7 +229,7 @@ const existing = module.getGlobalVariable('global_name');
 
 **Methods:**
 
-`javascript
+`js
 globalVar.setInitializer(value);
 globalVar.removeFromParent();
 globalVar.eraseFromParent();
@@ -238,7 +238,7 @@ globalVar.addDebugInfo(diGlobalVarExpr);
 
 **Example:**
 
-`javascript
+`js
 // Create global constant
 const arrayType = llvm.ArrayType.get(llvm.Type.getInt32Ty(context), 3);
 const initVal = llvm.ConstantDataArray.get(context, [1, 2, 3]);
@@ -258,7 +258,7 @@ Function parameter.
 
 **Creation (automatic):**
 
-`javascript
+`js
 // Arguments are created when function is created
 const arg0 = function.getArg(0);
 const arg1 = function.getArg(1);
@@ -266,7 +266,7 @@ const arg1 = function.getArg(1);
 
 **Methods:**
 
-`javascript
+`js
 arg.setName('x');
 const parentFunc = arg.getParent();
 const argNumber = arg.getArgNo();
@@ -278,7 +278,7 @@ Arbitrary Precision Integer.
 
 **Creation:**
 
-`javascript
+`js
 // From unsigned value
 const apInt = new llvm.APInt(32, 42);
 
@@ -295,7 +295,7 @@ Arbitrary Precision Float.
 
 **Creation:**
 
-`javascript
+`js
 const apFloat = new llvm.APFloat(3.14);
 const apFloat = new llvm.APFloat(2.71828);
 `
@@ -304,7 +304,7 @@ const apFloat = new llvm.APFloat(2.71828);
 
 **Using IRBuilder:**
 
-`javascript
+`js
 const builder = new llvm.IRBuilder(context);
 
 // Get constants
@@ -321,7 +321,7 @@ const cN = builder.getIntN(256, 100);
 
 ## Working with Global Strings
 
-`javascript
+`js
 // Create global string constant
 const stringVal = builder.CreateGlobalString('Hello World', 'str');
 
@@ -333,7 +333,7 @@ const stringPtr = builder.CreateGlobalStringPtr('Hello', 'msg');
 
 **Global Value Visibility:**
 
-`javascript
+`js
 llvm.GlobalValue.VisibilityTypes.DefaultVisibility    // Default
 llvm.GlobalValue.VisibilityTypes.HiddenVisibility     // Hidden
 llvm.GlobalValue.VisibilityTypes.ProtectedVisibility  // Protected
@@ -341,7 +341,7 @@ llvm.GlobalValue.VisibilityTypes.ProtectedVisibility  // Protected
 
 **Global Value Linkage:**
 
-`javascript
+`js
 llvm.GlobalValue.LinkageTypes.ExternalLinkage
 llvm.GlobalValue.LinkageTypes.AvailableExternallyLinkage
 llvm.GlobalValue.LinkageTypes.LinkOnceAnyLinkage
@@ -357,7 +357,7 @@ llvm.GlobalValue.LinkageTypes.CommonLinkage
 
 ## Example: Building a Complex Constant
 
-`javascript
+`js
 // Create: { 42, [3 x double] }
 const arrayType = llvm.ArrayType.get(llvm.Type.getDoubleTy(context), 3);
 const arrayVal = llvm.ConstantArray.get(arrayType, [
@@ -383,3 +383,4 @@ const structVal = llvm.ConstantStruct.get(structType, [
 - Learn about [Instructions](Instructions) for computed values
 - Review [Core Classes](Core-Classes) for context usage
 - Check [Debug Info](Debug-Info) for metadata on values
+

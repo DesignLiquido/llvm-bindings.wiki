@@ -8,7 +8,7 @@ Terminators end a basic block and control flow to other blocks.
 
 ### Return
 
-`javascript
+`js
 // Return void
 builder.CreateRetVoid();
 
@@ -21,7 +21,7 @@ builder.CreateRet(result);
 
 Unconditional and conditional branches:
 
-`javascript
+`js
 // Unconditional branch
 builder.CreateBr(targetBB);
 
@@ -34,7 +34,7 @@ builder.CreateCondBr(condition, thenBB, elseBB);
 
 Multi-way branch:
 
-`javascript
+`js
 const switchInst = builder.CreateSwitch(value, defaultBB, numCases);
 switchInst.addCase(llvm.ConstantInt.get(i32, 1), case1BB);
 switchInst.addCase(llvm.ConstantInt.get(i32, 2), case2BB);
@@ -44,7 +44,7 @@ switchInst.addCase(llvm.ConstantInt.get(i32, 2), case2BB);
 
 Call a function that may throw:
 
-`javascript
+`js
 const invokeInst = builder.CreateInvoke(
     function,
     normalDestBB,
@@ -57,7 +57,7 @@ const invokeInst = builder.CreateInvoke(
 
 Mark code as unreachable:
 
-`javascript
+`js
 builder.CreateUnreachable();
 `
 
@@ -65,7 +65,7 @@ builder.CreateUnreachable();
 
 ### Arithmetic
 
-`javascript
+`js
 // Integer arithmetic
 builder.CreateAdd(a, b)         // a + b
 builder.CreateNSWAdd(a, b)      // a + b (no signed wrap)
@@ -87,7 +87,7 @@ builder.CreateFRem(a, b)        // a % b (float)
 
 ### Bitwise Operations
 
-`javascript
+`js
 builder.CreateAnd(a, b)         // a & b
 builder.CreateOr(a, b)          // a | b
 builder.CreateXor(a, b)         // a ^ b
@@ -103,7 +103,7 @@ builder.CreateNot(a)            // ~a (bitwise NOT)
 
 ### Allocation
 
-`javascript
+`js
 // Allocate 1 element
 const ptr = builder.CreateAlloca(llvm.Type.getInt32Ty(context));
 
@@ -114,7 +114,7 @@ const arrayPtr = builder.CreateAlloca(llvm.Type.getInt32Ty(context), arraySize);
 
 ### Load and Store
 
-`javascript
+`js
 // Store value
 const value = builder.getInt32(42);
 builder.CreateStore(value, ptr);
@@ -127,7 +127,7 @@ const loaded = builder.CreateLoad(llvm.Type.getInt32Ty(context), ptr);
 
 Access elements in arrays and structs:
 
-`javascript
+`js
 // Array access: arr[5]
 const index = builder.getInt32(5);
 const elemPtr = builder.CreateGEP(elementType, arrPtr, [index]);
@@ -148,7 +148,7 @@ const elemPtr = builder.CreateInBoundsGEP(elementType, arrPtr, [index]);
 
 ### Integer Comparisons
 
-`javascript
+`js
 builder.CreateICmpEQ(a, b)      // a == b (equal)
 builder.CreateICmpNE(a, b)      // a != b (not equal)
 builder.CreateICmpSLT(a, b)     // a < b (signed)
@@ -163,7 +163,7 @@ builder.CreateICmpUGE(a, b)     // a >= b (unsigned)
 
 ### Floating Point Comparisons
 
-`javascript
+`js
 builder.CreateFCmpOEQ(a, b)     // a == b (ordered)
 builder.CreateFCmpONE(a, b)     // a != b (ordered)
 builder.CreateFCmpOLT(a, b)     // a < b (ordered)
@@ -182,7 +182,7 @@ builder.CreateFCmpUGE(a, b)     // a >= b (unordered)
 
 ### Type Conversions
 
-`javascript
+`js
 // Integer truncation: i64 -> i32
 builder.CreateTrunc(value, destType);
 
@@ -219,7 +219,7 @@ builder.CreateAddrSpaceCast(value, destType);
 
 **Convenience Methods:**
 
-`javascript
+`js
 builder.CreateZExtOrTrunc(value, destType);
 builder.CreateSExtOrTrunc(value, destType);
 builder.CreateZExtOrBitCast(value, destType);
@@ -234,7 +234,7 @@ builder.CreateFPCast(value, destType);
 
 ### Extract Value
 
-`javascript
+`js
 // Extract field from struct: struct.field1
 const value = builder.CreateExtractValue(structValue, [1]);
 
@@ -244,7 +244,7 @@ const nested = builder.CreateExtractValue(structValue, [2, 1]);
 
 ### Insert Value
 
-`javascript
+`js
 // Insert into struct
 const updated = builder.CreateInsertValue(
     structValue,
@@ -264,7 +264,7 @@ const updated = builder.CreateInsertValue(
 
 For values that come from multiple paths:
 
-`javascript
+`js
 const phi = builder.CreatePHI(llvm.Type.getInt32Ty(context), 2);
 
 // Add incoming values from different blocks
@@ -279,7 +279,7 @@ const result = builder.CreateAdd(phi, builder.getInt32(10));
 
 ### Direct Calls
 
-`javascript
+`js
 // Call with no arguments
 builder.CreateCall(function);
 
@@ -295,7 +295,7 @@ builder.CreateCall(callee, [arg1, arg2]);
 
 Conditional value selection:
 
-`javascript
+`js
 const result = builder.CreateSelect(condition, trueValue, falseValue);
 // Equivalent to: condition ? trueValue : falseValue
 `
@@ -304,7 +304,7 @@ const result = builder.CreateSelect(condition, trueValue, falseValue);
 
 ### Atomic RMW
 
-`javascript
+`js
 const result = builder.CreateAtomicRMW(
     llvm.AtomicRMWInst.BinOp.Add,  // Operation
     ptr,                            // Pointer
@@ -316,7 +316,7 @@ const result = builder.CreateAtomicRMW(
 
 **Atomic Operations Available:**
 
-`javascript
+`js
 llvm.AtomicRMWInst.BinOp.Xchg       // Exchange
 llvm.AtomicRMWInst.BinOp.Add        // Add
 llvm.AtomicRMWInst.BinOp.Sub        // Subtract
@@ -340,7 +340,7 @@ llvm.AtomicRMWInst.BinOp.FMin       // Float Minimum
 
 Catch exceptions:
 
-`javascript
+`js
 const landingPad = builder.CreateLandingPad(
     llvm.Type.getInt8PtrTy(context),
     1  // numClauses
@@ -353,3 +353,4 @@ landingPad.setCleanup(true);
 - Learn about [Values & Constants](Values-Constants) for value types
 - Review [Core Classes](Core-Classes) for context and builders
 - Check [Debug Info](Debug-Info) for adding debugging information
+

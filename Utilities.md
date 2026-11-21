@@ -6,7 +6,7 @@ Utility functions for verification, intrinsics, linking, and configuration.
 
 Verify that generated IR is well-formed:
 
-`javascript
+`js
 // Verify a single function
 if (llvm.verifyFunction(func)) {
     console.error('Function verification failed');
@@ -26,7 +26,7 @@ LLVM intrinsics are built-in functions representing operations that cannot be ex
 
 **Declaration:**
 
-`javascript
+`js
 // Get intrinsic function
 const memcpyFunc = llvm.Intrinsic.getDeclaration(
     module,
@@ -43,7 +43,7 @@ const memcpyFunc = llvm.Intrinsic.getDeclaration(
 
 ### Memory Operations
 
-`javascript
+`js
 llvm.Intrinsic.memcpy              // Copy memory
 llvm.Intrinsic.memmove             // Move memory
 llvm.Intrinsic.memset              // Set memory to value
@@ -54,7 +54,7 @@ llvm.Intrinsic.memset_element_unordered_atomic
 
 ### Math Functions
 
-`javascript
+`js
 llvm.Intrinsic.sin
 llvm.Intrinsic.cos
 llvm.Intrinsic.sqrt
@@ -81,7 +81,7 @@ llvm.Intrinsic.fma              // Fused multiply-add
 
 ### Bit Operations
 
-`javascript
+`js
 llvm.Intrinsic.bitreverse        // Reverse bits
 llvm.Intrinsic.bswap             // Byte swap
 llvm.Intrinsic.ctlz              // Count leading zeros
@@ -93,7 +93,7 @@ llvm.Intrinsic.fshr              // Funnel shift right
 
 ### Atomic Operations
 
-`javascript
+`js
 llvm.Intrinsic.sadd_with_overflow
 llvm.Intrinsic.uadd_with_overflow
 llvm.Intrinsic.ssub_with_overflow
@@ -104,7 +104,7 @@ llvm.Intrinsic.umul_with_overflow
 
 ### Exception Handling
 
-`javascript
+`js
 llvm.Intrinsic.eh_typeid_for
 llvm.Intrinsic.eh_exceptionpointer
 llvm.Intrinsic.eh_exceptioncode
@@ -114,7 +114,7 @@ llvm.Intrinsic.eh_dwarf_cfa
 
 ### Debug Operations
 
-`javascript
+`js
 llvm.Intrinsic.dbg_declare
 llvm.Intrinsic.dbg_value
 llvm.Intrinsic.dbg_label
@@ -123,7 +123,7 @@ llvm.Intrinsic.dbg_addr
 
 ### Optimization Hints
 
-`javascript
+`js
 llvm.Intrinsic.assume          // Assume condition is true
 llvm.Intrinsic.expect          // Expect value (for branch prediction)
 llvm.Intrinsic.invariant_start // Begin invariant section
@@ -134,7 +134,7 @@ llvm.Intrinsic.strip_invariant_group
 
 ### Stack Intrinsics
 
-`javascript
+`js
 llvm.Intrinsic.stacksave       // Save stack pointer
 llvm.Intrinsic.stackrestore    // Restore stack pointer
 llvm.Intrinsic.stackprotector  // Stack protection
@@ -142,7 +142,7 @@ llvm.Intrinsic.stackprotector  // Stack protection
 
 ### Other
 
-`javascript
+`js
 llvm.Intrinsic.trap            // Trap execution
 llvm.Intrinsic.debugtrap       // Debug trap
 llvm.Intrinsic.donothing       // No-op
@@ -153,7 +153,7 @@ llvm.Intrinsic.prefetch        // Prefetch memory
 
 **Example: Using memcpy**
 
-`javascript
+`js
 // Get memcpy intrinsic
 const memcpyIntrinsic = llvm.Intrinsic.getDeclaration(
     module,
@@ -181,7 +181,7 @@ builder.CreateCall(memcpyIntrinsic, [
 
 Combine multiple modules:
 
-`javascript
+`js
 const linker = new llvm.Linker(destModule);
 
 // Link another module into dest
@@ -200,7 +200,7 @@ if (llvm.Linker.linkModules(destModule, srcModule)) {
 
 Parse LLVM IR from file:
 
-`javascript
+`js
 const errorDiag = new llvm.SMDiagnostic();
 
 const parsedModule = llvm.parseIRFile(
@@ -218,7 +218,7 @@ if (!parsedModule) {
 
 Write modules to LLVM bitcode format:
 
-`javascript
+`js
 // Write bitcode to file
 llvm.WriteBitcodeToFile(module, '/path/to/output.bc');
 `
@@ -227,7 +227,7 @@ llvm.WriteBitcodeToFile(module, '/path/to/output.bc');
 
 Access LLVM configuration information:
 
-`javascript
+`js
 // LLVM version
 console.log(llvm.config.LLVM_VERSION_MAJOR);      // Major version
 console.log(llvm.config.LLVM_VERSION_MINOR);      // Minor version
@@ -242,7 +242,7 @@ console.log(llvm.config.LLVM_ON_UNIX);                // 1 if UNIX, 0 if Windows
 
 **Example:**
 
-`javascript
+`js
 import llvm from 'llvm-bindings';
 
 console.log('LLVM Version:', llvm.config.LLVM_VERSION_STRING);
@@ -255,7 +255,7 @@ console.log('Unix System:', llvm.config.LLVM_ON_UNIX === 1 ? 'Yes' : 'No');
 
 Create string constants in modules:
 
-`javascript
+`js
 // Create module-level string
 const globalStr = builder.CreateGlobalString('Hello World', 'msg_str', 0, module);
 
@@ -267,7 +267,7 @@ const strPtr = builder.CreateGlobalStringPtr('Error message', 'err', 0, module);
 
 Add attributes to functions and parameters:
 
-`javascript
+`js
 // Get attribute
 const attr = llvm.Attribute.get(context, llvm.Attribute.AttrKind.NoInline);
 
@@ -283,7 +283,7 @@ func.addRetAttr(llvm.Attribute.AttrKind.NonNull);
 
 **Available Attributes:**
 
-`javascript
+`js
 llvm.Attribute.AttrKind.AlwaysInline
 llvm.Attribute.AttrKind.NoInline
 llvm.Attribute.AttrKind.InlineHint
@@ -314,7 +314,7 @@ llvm.Attribute.AttrKind.DereferenceableOrNull
 
 ## Example: Complete Utility Usage
 
-`javascript
+`js
 import llvm from 'llvm-bindings';
 import { readFileSync } from 'fs';
 
@@ -360,3 +360,4 @@ console.log(module1.print());
 - Review [Code Generation](Code-Generation) for compilation
 - Check [Instructions](Instructions) for more IR operations
 - Read [LLVM Intrinsics Reference](https://llvm.org/docs/LangRef/#intrinsics)
+
